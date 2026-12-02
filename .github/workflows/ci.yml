@@ -563,7 +563,7 @@ jobs:
       - run: pip install pytest '.[telemetry]'
       - run: python -m pytest services/indexer scripts/test_onboarding.py -q
       - run: python scripts/onboarding.py check
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "20"
           cache: npm
