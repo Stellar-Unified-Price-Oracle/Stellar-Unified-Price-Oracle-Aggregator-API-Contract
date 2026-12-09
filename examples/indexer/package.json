@@ -11,6 +11,6 @@
     "@opentelemetry/exporter-trace-otlp-http": "0.220.0",
     "@opentelemetry/resources": "2.9.0",
     "@opentelemetry/sdk-node": "0.220.0",
-    "@stellar/stellar-sdk": "13.3.0"
+    "@stellar/stellar-sdk": "17.5.0"
   }
 }
