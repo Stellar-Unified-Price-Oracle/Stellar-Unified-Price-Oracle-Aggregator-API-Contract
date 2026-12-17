@@ -948,6 +948,7 @@ fn test_sep40_resolution_uses_default_when_unconfigured() {
     let (client, _) = setup_contract(&e);
 
     e.as_contract(&client.address, || {
+        e.storage().instance().remove(&DataKey::CfgResolution);
         e.storage().persistent().remove(&DataKey::CfgResolution);
     });
 
