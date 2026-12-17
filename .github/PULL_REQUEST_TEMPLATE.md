@@ -24,6 +24,7 @@
 ## Checklist
 
 - [ ] My code follows the existing code style and patterns
+- [ ] The [maintainer review checklist](../CONTRIBUTING.md#maintainer-review-checklist) is addressed
 - [ ] I have updated the README if needed
 - [ ] Events are emitted for state-changing operations
 - [ ] Authorization checks are in place for admin-only functions
