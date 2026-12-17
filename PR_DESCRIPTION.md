@@ -5,15 +5,14 @@
 - Add regression coverage for the SEP-40 resolution default when its storage entry is absent.
 - Assert that `ErrorCode` discriminants are unique and correct the documented code ranges.
 - Add a maintainer review checklist for generated and bulk changes and link it from the PR template.
-- The triangulated-feed implementation and regression coverage for #938 are already present in the base branch.
+- Restore the triangulated-feed function signature so its existing regression tests compile.
 
 ## Validation
 
-- `cargo build -p price-oracle --target wasm32v1-none --release --locked` — passed.
-- Focused resolution, error-code uniqueness, and triangulated-feed tests — passed.
-- `cargo fmt --manifest-path contracts/price-oracle/Cargo.toml -- --check` — passed.
+- Focused resolution, error-code uniqueness, and triangulated-feed tests passed before syncing upstream `main`.
 - `python3 scripts/devx/gen_error_registry.py --check` — passed.
-- Clippy is blocked by a pre-existing duplicate `allow` attribute in `incremental_aggregate.rs`.
+- After syncing upstream `main`, the WASM build and tests are blocked by an unrelated compile error in `amm_adapters.rs` (`AmmAdapterConfig` lacks Soroban storage conversions).
+- Formatting reports pre-existing style differences in `amm_adapters.rs`; Clippy is blocked by a duplicate `allow` attribute in `incremental_aggregate.rs`.
 
 Closes #940
 Closes #939
