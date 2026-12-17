@@ -27,6 +27,7 @@ use soroban_sdk::contracterror;
 /// | 159–175 | Storage tiers, auto-renewal, consensus rounds, derived feeds (#246,#289,#397,#478) |
 /// | 180–184 | Multi-round confirmation (#397) and derived-feed denominator (#478) |
 /// | 185–191 | #484 bounds and #485–#486 deferral / corrections |
+/// | 227–228 | #861 classic asset ↔ SAC mapping |
 #[contracterror]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ErrorCode {
@@ -336,6 +337,12 @@ pub enum ErrorCode {
     LowSourceDiversity = 154,
     /// The supplied diversity thresholds are invalid (e.g. max HHI > 10000).
     InvalidDiversityThresholds = 155,
+
+    // ── 227–228: #861 classic asset ↔ SAC mapping ───────────────────────────
+    /// The declared classic `code:issuer` does not derive the supplied SAC address.
+    SacAddressMismatch = 227,
+    /// The supplied classic asset code is empty or longer than 12 characters.
+    InvalidAssetCode = 228,
 
     // ── 185–191: #484 bound tiers, #485 deferral, #486 corrections ──────────
     /// The soft/hard bound ordering supplied for an asset is invalid (#484).

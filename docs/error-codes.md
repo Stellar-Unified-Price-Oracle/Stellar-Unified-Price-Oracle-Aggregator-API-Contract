@@ -478,6 +478,17 @@ Error(Contract, #15)
 - **204** — keep the scorecard windows and thresholds within their documented bounds.
 - **205** — supply a positive ratio numerator and a non-zero denominator.
 
+## 227–228: classic asset to SAC mapping
+
+| Code | Name | Meaning |
+|---|---|---|
+| 227 | `SacAddressMismatch` | The classic asset code and issuer do not derive the supplied SAC address (#861) |
+| 228 | `InvalidAssetCode` | The classic asset code is empty or longer than 12 characters (#861) |
+
+**Resolution**
+- **227** — provide the SAC address derived from the exact classic asset code and issuer.
+- **228** — use a non-empty classic asset code of at most 12 characters.
+
 ## Other common codes
 
 | Code | Name | Meaning |
