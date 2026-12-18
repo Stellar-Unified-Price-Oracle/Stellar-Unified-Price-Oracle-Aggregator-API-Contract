@@ -11,7 +11,7 @@
 - Targeted tests for error-code uniqueness, triangulated feeds, and SEP-40 resolution — passed.
 - Rust formatting and generated error-registry checks — passed.
 - Clippy is blocked by a pre-existing duplicate lint attribute in `incremental_aggregate.rs`.
-- GitHub Actions have not run for this local branch.
+- Check the latest GitHub Actions runs on this branch before merge.
 
 Closes #940
 Closes #939
