@@ -19,6 +19,14 @@ maintainers and on-call operators.
 - Keep edits surgical; avoid unrelated refactors in the same pull request.
 - Do not commit secrets, tokens, or production credentials.
 
+## Maintainer PR review checklist
+
+- Verify each new or changed module is wired into the contract and compiles for host and WASM.
+- Run the relevant tests and report the exact commands and results.
+- Record the WASM size delta and justify any increase.
+- Avoid crate-wide lint allowances; scope any necessary allowance narrowly.
+- Confirm documentation and generated interfaces match the code.
+
 ## ADR and size/cost budget for new on-chain features
 
 Any change that adds or materially alters on-chain behavior needs an

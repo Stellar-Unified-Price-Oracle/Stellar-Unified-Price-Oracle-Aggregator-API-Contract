@@ -23,6 +23,7 @@
 
 ## Checklist
 
+- [ ] Follow the [maintainer PR review checklist](../CONTRIBUTING.md#maintainer-pr-review-checklist)
 - [ ] My code follows the existing code style and patterns
 - [ ] I have updated the README if needed
 - [ ] Events are emitted for state-changing operations
