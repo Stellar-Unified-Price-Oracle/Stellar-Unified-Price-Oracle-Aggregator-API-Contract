@@ -438,29 +438,29 @@ Error(Contract, #15)
 
 ---
 
-## 185–190: risk tiers, sanity lattice, freshness quorum, scorecards
+## 200–205: risk tiers, sanity lattice, freshness quorum, scorecards
 
 | Code | Name | Meaning |
 |---|---|---|
-| 185 | `InvalidRiskTier` | A registered asset has no valid risk tier and enforcement is being turned on (#487) |
-| 186 | `InvalidSanityRelation` | A self-relation, degenerate triangle, duplicate pair, or unregistered peer (#488) |
-| 187 | `InvalidSanityTolerance` | A sanity tolerance is `0` or above `10000` bps (#488) |
-| 188 | `InvalidFreshnessWindow` | A freshness window exceeds `604800` seconds (#489) |
-| 189 | `InvalidScorecardConfig` | A scorecard window or threshold is outside its bounds (#490) |
-| 190 | `InvalidSanityRatio` | A peg ratio has a non-positive numerator or a zero denominator (#488) |
+| 200 | `InvalidRiskTier` | The supplied risk tier discriminant is not one of the defined tiers |
+| 201 | `InvalidSanityRelation` | A sanity relation names an unregistered asset or repeats an asset in a way the relation cannot express (#488) |
+| 202 | `InvalidSanityTolerance` | A sanity tolerance is `0` or above `MAX_TOLERANCE_BPS` (#488) |
+| 203 | `InvalidFreshnessWindow` | A freshness window is `0` or above `MAX_FRESHNESS_WINDOW_SECS` (#489) |
+| 204 | `InvalidScorecardConfig` | A scorecard window or configuration value is outside its documented bounds (#490) |
+| 205 | `InvalidSanityRatio` | A peg relation has a zero or negative denominator (#488) |
 | 30 | `RecordsLimitExceeded` | A query response exceeds its fixed result-size limit |
 | 118 | `InvalidPageSize` | A pagination limit is outside the allowed range |
 | 194 | `InvalidPageCursor` | An asset pagination cursor no longer identifies a registered asset |
 
 **Resolution**
-- **185** — assign a tier to every registered asset with `set_asset_risk_tier`
-  before calling `set_risk_tier_enforcement(true)`.
-- **186** — name two distinct registered assets; a triangular cross needs three.
-- **187** — use a tolerance in `1..=10000` bps.
-- **188** — use a window of at most one week, or `0` to clear it.
-- **189** — keep `1 <= short_window <= long_window <= 512`, with
+- **200** — pass one of the defined risk tiers.
+- **201** — register the assets and use distinct assets for each relation.
+- **202** — use a tolerance in `1..=MAX_TOLERANCE_BPS` bps.
+- **203** — use a freshness window in `1..=MAX_FRESHNESS_WINDOW_SECS`.
+- **204** — keep the scorecard configuration within its documented bounds.
+  Keep `1 <= short_window <= long_window <= 512`, with
   `cold_start_samples <= long_window` and non-zero tolerance and cap.
-- **190** — supply a positive ratio numerator and a non-zero denominator.
+- **205** — supply a positive ratio numerator and denominator.
 - **30** — reduce the response size or use the paginated endpoint.
 - **118** — use a page size between 1 and 50.
 - **194** — restart `assets_paginated` with a `None` cursor after a registry change removed the cursor asset.

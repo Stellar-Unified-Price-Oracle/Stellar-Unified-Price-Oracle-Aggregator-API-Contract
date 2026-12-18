@@ -337,7 +337,7 @@ pub enum ErrorCode {
     /// The supplied diversity thresholds are invalid (e.g. max HHI > 10000).
     InvalidDiversityThresholds = 155,
 
-    // ── 156–158: #484 bound tiers, #485 deferral ────────────────────────────
+    // ── 185–191: #484 bound tiers, #485 deferral, #486 corrections ─────────
     /// The soft/hard bound ordering supplied for an asset is invalid (#484).
     InvalidBoundOrdering = 185,
     /// The supplied deferral policy is outside its documented bounds (#485).
@@ -497,4 +497,40 @@ pub enum ErrorCode {
     EmergencyRatificationExpired = 225,
     /// An input argument is malformed or out of range.
     InvalidInput = 226,
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn error_code_discriminants_are_unique() {
+        let body = include_str!("errors.rs")
+            .split_once("pub enum ErrorCode")
+            .expect("ErrorCode enum")
+            .1
+            .split_once("\n}")
+            .expect("ErrorCode enum closing brace")
+            .0;
+        let codes: std::vec::Vec<u32> = body
+            .lines()
+            .filter_map(|line| {
+                let (name, value) = line.trim().split_once('=')?;
+                if !name
+                    .trim()
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '_')
+                {
+                    return None;
+                }
+                value.trim().strip_suffix(',')?.parse().ok()
+            })
+            .collect();
+        let unique: std::collections::BTreeSet<_> = codes.iter().copied().collect();
+
+        assert!(!codes.is_empty(), "ErrorCode variants should be parsed");
+        assert_eq!(
+            unique.len(),
+            codes.len(),
+            "ErrorCode discriminants must be unique"
+        );
+    }
 }
