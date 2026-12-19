@@ -33,6 +33,7 @@
 #   check-pins         - every dependency pinned exactly, lockfile in sync (#501)
 #   reproducible-build - two clean builds must produce identical WASM (#501)
 #   dr-drill           - disaster recovery restoration evidence drill (#620)
+#   doctor             - verify the devcontainer toolchain is present (#991)
 
 # Determinism & Interleaving Suite (#516)
 #
@@ -44,7 +45,7 @@
         check-pins reproducible-build security rpc-gate indexer-trust \
         tx-review-gate redaction-gate trust-boundary source-count-bench \
         endpoint-budgets retention-bench burst-capacity malware-scan \
-        attack-gate fuzz-gate kani-gate size-gate
+        attack-gate fuzz-gate kani-gate size-gate doctor
 
 all: build test
 
