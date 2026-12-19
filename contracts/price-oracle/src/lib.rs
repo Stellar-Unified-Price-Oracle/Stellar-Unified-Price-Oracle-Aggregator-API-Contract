@@ -317,6 +317,31 @@ mod policy;
 // #483: recompute the aggregate when the source set changes.
 #[allow(dead_code, unused_imports)]
 mod recompute;
+
+// #953 — modules that existed on disk but were never declared in the crate.
+// Wired in so they are compiled (and their tests run) instead of rotting.
+#[allow(dead_code, unused_imports)]
+mod analytics;
+#[allow(dead_code, unused_imports)]
+mod calibration;
+#[allow(dead_code, unused_imports)]
+mod eth_bridge;
+#[allow(dead_code, unused_imports)]
+mod fixed;
+#[allow(dead_code, unused_imports)]
+mod gas_tracking;
+#[allow(dead_code, unused_imports)]
+mod hermetic_harness;
+#[allow(dead_code, unused_imports)]
+mod history_ring_buffer;
+#[allow(dead_code, unused_imports)]
+mod ibc_oracle;
+#[allow(dead_code, unused_imports)]
+mod market_impact;
+#[allow(dead_code, unused_imports)]
+mod ohlcv;
+#[allow(dead_code, unused_imports)]
+mod treasury;
 // #484: two-tier (soft clamp / hard reject) price bounds.
 #[allow(dead_code, unused_imports)]
 mod price_bounds;
