@@ -129,4 +129,34 @@ proptest! {
             expected
         );
     }
+
+    /// #977: every supported aggregate (median, trimmed mean, weighted median)
+    /// of a contributing price set stays within the [min, max] range of that set.
+    #[test]
+    fn aggregates_within_min_max_of_contributing_prices(
+        vals in proptest::collection::vec(1i64..=1_000_000i64, 1..=50usize),
+        trim_percent in 0u32..=50,
+        weights in proptest::collection::vec(1i64..=1_000i64, 1..=50usize),
+    ) {
+        let env = Env::default();
+        let min = *vals.iter().min().unwrap() as i128;
+        let max = *vals.iter().max().unwrap() as i128;
+
+        let prices: std::vec::Vec<i128> = vals.iter().map(|&v| v as i128).collect();
+        let w: std::vec::Vec<i128> = weights.iter().map(|&v| v as i128).collect();
+
+        let median = crate::core_pricing::median_core(&prices);
+        prop_assert!(median >= min && median <= max, "median {} outside [{}, {}]", median, min, max);
+
+        let trimmed = crate::core_pricing::trimmed_mean_core(&prices, trim_percent);
+        prop_assert!(trimmed >= min && trimmed <= max, "trimmed mean {} outside [{}, {}]", trimmed, min, max);
+
+        let weighted = crate::core_pricing::weighted_median_core(&prices, &w);
+        prop_assert!(weighted >= min && weighted <= max, "weighted median {} outside [{}, {}]", weighted, min, max);
+
+        // The same invariant must hold for the on-chain median helper.
+        let sv = to_sdk_vec(&env, &vals);
+        let onchain = compute_median(&sv);
+        prop_assert!(onchain >= min && onchain <= max, "on-chain median {} outside [{}, {}]", onchain, min, max);
+    }
 }
