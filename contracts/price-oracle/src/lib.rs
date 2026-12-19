@@ -776,7 +776,20 @@ use soroban_sdk::{
     contract, contractimpl, panic_with_error, Address, Bytes, BytesN, Env, Map, String, Symbol, Vec,
 };
 
-use crate::storage::{enter_reentrancy_guard, exit_reentrancy_guard, read_registered_assets};
+use crate::storage::read_registered_assets;
+
+/// Runs `f` under the contract's single reentrancy guard idiom.
+///
+/// Every guarded entrypoint goes through this wrapper so the guard is entered
+/// and exited in exactly one place. The guard is released on the normal return
+/// path; a panic unwinds the whole invocation, so no explicit exit is needed
+/// there.
+fn with_reentrancy_guard<T>(env: &Env, f: impl FnOnce() -> T) -> T {
+    reentrancy::enter(env);
+    let result = f();
+    reentrancy::exit(env);
+    result
+}
 
 /// Stellar Unified Price Oracle — a multi-source, aggregating price oracle smart contract.
 ///
@@ -798,25 +811,25 @@ fn submit_price_inner(
     timestamp: u64,
     nonce: Option<u64>,
 ) {
-    reentrancy::enter(env);
-    // Measure budget before and after to record last submit_price cost.
-    let before_cpu = crate::gas_metering::cpu_usage(env);
-    let before_mem = crate::gas_metering::mem_usage(env);
-    match nonce {
-        Some(nonce) => prices::submit_price(env, source, asset, price, timestamp, nonce),
-        None => prices::submit_price_auto(env, source, asset, price, timestamp),
-    }
-    let after_cpu = crate::gas_metering::cpu_usage(env);
-    let after_mem = crate::gas_metering::mem_usage(env);
-    let cpu_delta = after_cpu.saturating_sub(before_cpu);
-    let mem_delta = after_mem.saturating_sub(before_mem);
-    crate::gas_metering::write_last_gas(
-        env,
-        String::from_str(env, "submit_price"),
-        cpu_delta,
-        mem_delta,
-    );
-    reentrancy::exit(env);
+    with_reentrancy_guard(env, || {
+        // Measure budget before and after to record last submit_price cost.
+        let before_cpu = crate::gas_metering::cpu_usage(env);
+        let before_mem = crate::gas_metering::mem_usage(env);
+        match nonce {
+            Some(nonce) => prices::submit_price(env, source, asset, price, timestamp, nonce),
+            None => prices::submit_price_auto(env, source, asset, price, timestamp),
+        }
+        let after_cpu = crate::gas_metering::cpu_usage(env);
+        let after_mem = crate::gas_metering::mem_usage(env);
+        let cpu_delta = after_cpu.saturating_sub(before_cpu);
+        let mem_delta = after_mem.saturating_sub(before_mem);
+        crate::gas_metering::write_last_gas(
+            env,
+            String::from_str(env, "submit_price"),
+            cpu_delta,
+            mem_delta,
+        );
+    });
 }
 
 #[contractimpl]
@@ -904,9 +917,7 @@ impl PriceOracleContract {
     ///
     /// * [`ErrorCode::NotAuthorized`] — if the caller is not the current admin.
     pub fn set_admin(env: Env, new_admin: Address) {
-        reentrancy::enter(&env);
-        admin::set_admin(&env, new_admin);
-        reentrancy::exit(&env);
+        with_reentrancy_guard(&env, || admin::set_admin(&env, new_admin));
     }
 
     /// Returns the current administrator's address.
@@ -919,10 +930,7 @@ impl PriceOracleContract {
     ///
     /// The `Address` of the current admin.
     pub fn get_admin_address(env: Env) -> Address {
-        enter_reentrancy_guard(&env);
-        let result = admin::get_admin_address(&env);
-        exit_reentrancy_guard(&env);
-        result
+        with_reentrancy_guard(&env, || admin::get_admin_address(&env))
     }
 
     pub fn has_role(env: Env, caller: Address, role: crate::types::Role) -> bool {
@@ -1087,9 +1095,7 @@ impl PriceOracleContract {
     /// * [`ErrorCode::InvalidConfiguration`] — if `new_min` is `0` or exceeds the
     ///   number of currently registered sources.
     pub fn set_min_sources_required(env: Env, new_min: u32) {
-        reentrancy::enter(&env);
-        admin::set_min_sources_required(&env, new_min);
-        reentrancy::exit(&env);
+        with_reentrancy_guard(&env, || admin::set_min_sources_required(&env, new_min));
     }
 
     /// Returns the current minimum-sources threshold.
@@ -1102,10 +1108,7 @@ impl PriceOracleContract {
     ///
     /// Minimum number of sources required for aggregation. Defaults to `1`.
     pub fn get_min_sources_required(env: Env) -> u32 {
-        enter_reentrancy_guard(&env);
-        let result = admin::get_min_sources_required(&env);
-        exit_reentrancy_guard(&env);
-        result
+        with_reentrancy_guard(&env, || admin::get_min_sources_required(&env))
     }
 
     /// Updates the maximum number of historical price entries retained per asset.
