@@ -17,6 +17,13 @@
 #[macro_use]
 extern crate std;
 
+// #997 — `core` profile: only SEP-40, sources and admin are compiled.
+// Every module below that is not part of the core surface is gated with
+// `#[cfg(not(feature = "core"))]`; the core modules (admin, sources, prices,
+// types, errors, events, storage, core_pricing, input_validation, rbac,
+// whitelisting, assets, metadata, health, pause, reentrancy, rate_limiting,
+// gas_metering, constant_time, admin_op_limits) stay unconditional.
+#[cfg(not(feature = "core"))]
 #[allow(dead_code, unused_imports)]
 mod adaptive_quorum;
 #[allow(dead_code, unused_imports)]
