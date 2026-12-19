@@ -562,6 +562,16 @@ mod model_state_machine_tests;
 #[allow(dead_code, unused_imports)]
 mod kani_proofs;
 
+// #958 — SEP-40 conformance and minimal-oracle differential suites back the
+// conformance claims, so they are wired into the test build.
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod sep40_integration_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod minimal_oracle_diff_tests;
+
 // #511 — Attack-regression corpus. Runs as its own CI job (make attack-gate)
 // so the security corpus has an explicit time budget separate from the rest of
 // the suite. See docs/security/attack-regression-corpus.md.
