@@ -211,26 +211,26 @@ fn select_kth(prices: &mut soroban_sdk::Vec<i128>, mut left: u32, mut right: u32
     }
 }
 
-pub fn compute_median(prices: &soroban_sdk::Vec<i128>) -> i128 {
+pub fn compute_median(prices: &soroban_sdk::Vec<i128>) -> Option<i128> {
     let n = prices.len();
     if n == 0 {
-        return 0;
+        return None;
     }
     let mut selected = prices.clone();
     let mid = n / 2;
     if n.is_multiple_of(2) {
         let lower = select_kth(&mut selected, 0, n - 1, mid - 1);
         let upper = select_kth(&mut selected, 0, n - 1, mid);
-        lower + (upper - lower) / 2
+        Some(lower + (upper - lower) / 2)
     } else {
-        select_kth(&mut selected, 0, n - 1, mid)
+        Some(select_kth(&mut selected, 0, n - 1, mid))
     }
 }
 
-pub fn compute_mean(prices: &soroban_sdk::Vec<i128>) -> i128 {
+pub fn compute_mean(prices: &soroban_sdk::Vec<i128>) -> Option<i128> {
     let n = prices.len();
     if n == 0 {
-        return 0;
+        return None;
     }
     let mut sum: i128 = 0;
     for i in 0..n {
@@ -245,11 +245,11 @@ pub fn compute_mean(prices: &soroban_sdk::Vec<i128>) -> i128 {
                     quotient += p / n;
                     remainder += p % n;
                 }
-                return quotient + remainder / n;
+                return Some(quotient + remainder / n);
             }
         }
     }
-    sum / (n as i128)
+    Some(sum / (n as i128))
 }
 
 fn integer_sqrt(value: i128) -> i128 {
@@ -276,7 +276,9 @@ pub fn compute_stddev(prices: &soroban_sdk::Vec<i128>) -> u32 {
         return 0;
     }
 
-    let mean = compute_mean(prices);
+    let Some(mean) = compute_mean(prices) else {
+        return 0;
+    };
     let mut sum_sq: i128 = 0;
     for i in 0..n {
         let diff = prices.get_unchecked(i) - mean;
@@ -293,7 +295,9 @@ pub fn compute_confidence_bps(prices: &soroban_sdk::Vec<i128>) -> u32 {
         return 0;
     }
 
-    let mean = compute_mean(prices);
+    let Some(mean) = compute_mean(prices) else {
+        return 0;
+    };
     if mean <= 0 {
         return 0;
     }
@@ -302,10 +306,10 @@ pub fn compute_confidence_bps(prices: &soroban_sdk::Vec<i128>) -> u32 {
     ((stddev.saturating_mul(10000u128)) / (mean as u128)) as u32
 }
 
-pub fn compute_trimmed_mean(prices: &soroban_sdk::Vec<i128>, trim_percent: u32) -> i128 {
+pub fn compute_trimmed_mean(prices: &soroban_sdk::Vec<i128>, trim_percent: u32) -> Option<i128> {
     let n = prices.len();
     if n == 0 {
-        return 0;
+        return None;
     }
     if trim_percent == 0 {
         return compute_mean(prices);
@@ -325,7 +329,7 @@ pub fn compute_trimmed_mean(prices: &soroban_sdk::Vec<i128>, trim_percent: u32) 
     }
 
     if trimmed.is_empty() {
-        return sorted.get_unchecked(n / 2);
+        return Some(sorted.get_unchecked(n / 2));
     }
 
     compute_mean(&trimmed)
@@ -359,10 +363,13 @@ pub fn compute_weighted_median(
     crate::core_pricing::weighted_median_core(&price_buf[..price_len], &weight_buf[..weight_len])
 }
 
-pub fn compute_vwap(prices: &soroban_sdk::Vec<i128>, volumes: &soroban_sdk::Vec<i128>) -> i128 {
+pub fn compute_vwap(
+    prices: &soroban_sdk::Vec<i128>,
+    volumes: &soroban_sdk::Vec<i128>,
+) -> Option<i128> {
     let n = prices.len().min(volumes.len());
     if n == 0 {
-        return 0;
+        return None;
     }
 
     let mut weighted_sum: i128 = 0;
@@ -379,7 +386,7 @@ pub fn compute_vwap(prices: &soroban_sdk::Vec<i128>, volumes: &soroban_sdk::Vec<
     if total_volume == 0 {
         compute_mean(prices)
     } else {
-        weighted_sum / total_volume
+        Some(weighted_sum / total_volume)
     }
 }
 
@@ -441,35 +448,6 @@ pub fn mark_source_active(env: &Env, source: &Address) {
     env.storage().persistent().remove(&key);
 }
 
-/// Not currently wired into `get_price` — kept for a future rate-limiting pass.
-#[allow(dead_code)]
-pub fn check_rate_limit(env: &Env, consumer: &Address) -> bool {
-    let ledger = env.ledger().sequence();
-    let key = DataKey::QueryCount(consumer.clone(), ledger);
-    let count: u32 = env.storage().temporary().get(&key).unwrap_or(0);
-    let rate_limit_key = DataKey::QueryRateLimit;
-    let max_queries: u32 = env
-        .storage()
-        .persistent()
-        .get(&rate_limit_key)
-        .unwrap_or(DEFAULT_QUERY_RATE_LIMIT);
-    count < max_queries
-}
-
-/// Not currently wired into `get_price` — kept for a future rate-limiting pass.
-#[allow(dead_code)]
-pub fn increment_query_count(env: &Env, consumer: &Address) -> u32 {
-    let ledger = env.ledger().sequence();
-    let key = DataKey::QueryCount(consumer.clone(), ledger);
-    let count: u32 = env.storage().temporary().get(&key).unwrap_or(0);
-    let new_count = count + 1;
-    env.storage().temporary().set(&key, &new_count);
-    env.storage()
-        .temporary()
-        .extend_ttl(&key, LEDGER_THRESHOLD, LEDGER_BUMP);
-    new_count
-}
-
 pub fn read_subscription_expiry(env: &Env, consumer: &Address) -> Option<u64> {
     let key = DataKey::SubscriptionExpiry(consumer.clone());
     env.storage().persistent().get(&key)
@@ -496,19 +474,6 @@ pub fn write_subscription_plans(env: &Env, plans: &SubscriptionPlans) {
 pub fn get_plan_amount(env: &Env, duration: u32) -> Option<i128> {
     let plans = read_subscription_plans(env);
     plans.get(duration)
-}
-
-/// Only reachable today via `check_rate_limit_and_increment`, which is itself unwired.
-#[allow(dead_code)]
-pub fn is_subscribed(env: &Env, consumer: &Address) -> bool {
-    let key = DataKey::SubscriptionExpiry(consumer.clone());
-    let expiry: u64 = env.storage().persistent().get(&key).unwrap_or(0);
-    if expiry > 0 {
-        let ledger_timestamp = env.ledger().timestamp();
-        expiry > ledger_timestamp
-    } else {
-        false
-    }
 }
 
 /// Gather TTL status for known storage entries. Exact remaining TTL values
