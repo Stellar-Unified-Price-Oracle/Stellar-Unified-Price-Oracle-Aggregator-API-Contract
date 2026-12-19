@@ -211,26 +211,26 @@ fn select_kth(prices: &mut soroban_sdk::Vec<i128>, mut left: u32, mut right: u32
     }
 }
 
-pub fn compute_median(prices: &soroban_sdk::Vec<i128>) -> i128 {
+pub fn compute_median(prices: &soroban_sdk::Vec<i128>) -> Option<i128> {
     let n = prices.len();
     if n == 0 {
-        return 0;
+        return None;
     }
     let mut selected = prices.clone();
     let mid = n / 2;
     if n.is_multiple_of(2) {
         let lower = select_kth(&mut selected, 0, n - 1, mid - 1);
         let upper = select_kth(&mut selected, 0, n - 1, mid);
-        lower + (upper - lower) / 2
+        Some(lower + (upper - lower) / 2)
     } else {
-        select_kth(&mut selected, 0, n - 1, mid)
+        Some(select_kth(&mut selected, 0, n - 1, mid))
     }
 }
 
-pub fn compute_mean(prices: &soroban_sdk::Vec<i128>) -> i128 {
+pub fn compute_mean(prices: &soroban_sdk::Vec<i128>) -> Option<i128> {
     let n = prices.len();
     if n == 0 {
-        return 0;
+        return None;
     }
     let mut sum: i128 = 0;
     for i in 0..n {
@@ -245,11 +245,11 @@ pub fn compute_mean(prices: &soroban_sdk::Vec<i128>) -> i128 {
                     quotient += p / n;
                     remainder += p % n;
                 }
-                return quotient + remainder / n;
+                return Some(quotient + remainder / n);
             }
         }
     }
-    sum / (n as i128)
+    Some(sum / (n as i128))
 }
 
 fn integer_sqrt(value: i128) -> i128 {
@@ -276,7 +276,9 @@ pub fn compute_stddev(prices: &soroban_sdk::Vec<i128>) -> u32 {
         return 0;
     }
 
-    let mean = compute_mean(prices);
+    let Some(mean) = compute_mean(prices) else {
+        return 0;
+    };
     let mut sum_sq: i128 = 0;
     for i in 0..n {
         let diff = prices.get_unchecked(i) - mean;
@@ -293,7 +295,9 @@ pub fn compute_confidence_bps(prices: &soroban_sdk::Vec<i128>) -> u32 {
         return 0;
     }
 
-    let mean = compute_mean(prices);
+    let Some(mean) = compute_mean(prices) else {
+        return 0;
+    };
     if mean <= 0 {
         return 0;
     }
@@ -302,10 +306,10 @@ pub fn compute_confidence_bps(prices: &soroban_sdk::Vec<i128>) -> u32 {
     ((stddev.saturating_mul(10000u128)) / (mean as u128)) as u32
 }
 
-pub fn compute_trimmed_mean(prices: &soroban_sdk::Vec<i128>, trim_percent: u32) -> i128 {
+pub fn compute_trimmed_mean(prices: &soroban_sdk::Vec<i128>, trim_percent: u32) -> Option<i128> {
     let n = prices.len();
     if n == 0 {
-        return 0;
+        return None;
     }
     if trim_percent == 0 {
         return compute_mean(prices);
@@ -325,7 +329,7 @@ pub fn compute_trimmed_mean(prices: &soroban_sdk::Vec<i128>, trim_percent: u32) 
     }
 
     if trimmed.is_empty() {
-        return sorted.get_unchecked(n / 2);
+        return Some(sorted.get_unchecked(n / 2));
     }
 
     compute_mean(&trimmed)
@@ -359,10 +363,13 @@ pub fn compute_weighted_median(
     crate::core_pricing::weighted_median_core(&price_buf[..price_len], &weight_buf[..weight_len])
 }
 
-pub fn compute_vwap(prices: &soroban_sdk::Vec<i128>, volumes: &soroban_sdk::Vec<i128>) -> i128 {
+pub fn compute_vwap(
+    prices: &soroban_sdk::Vec<i128>,
+    volumes: &soroban_sdk::Vec<i128>,
+) -> Option<i128> {
     let n = prices.len().min(volumes.len());
     if n == 0 {
-        return 0;
+        return None;
     }
 
     let mut weighted_sum: i128 = 0;
@@ -379,7 +386,7 @@ pub fn compute_vwap(prices: &soroban_sdk::Vec<i128>, volumes: &soroban_sdk::Vec<
     if total_volume == 0 {
         compute_mean(prices)
     } else {
-        weighted_sum / total_volume
+        Some(weighted_sum / total_volume)
     }
 }
 
