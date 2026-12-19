@@ -317,6 +317,31 @@ mod policy;
 // #483: recompute the aggregate when the source set changes.
 #[allow(dead_code, unused_imports)]
 mod recompute;
+
+// #953 — modules that existed on disk but were never declared in the crate.
+// Wired in so they are compiled (and their tests run) instead of rotting.
+#[allow(dead_code, unused_imports)]
+mod analytics;
+#[allow(dead_code, unused_imports)]
+mod calibration;
+#[allow(dead_code, unused_imports)]
+mod eth_bridge;
+#[allow(dead_code, unused_imports)]
+mod fixed;
+#[allow(dead_code, unused_imports)]
+mod gas_tracking;
+#[allow(dead_code, unused_imports)]
+mod hermetic_harness;
+#[allow(dead_code, unused_imports)]
+mod history_ring_buffer;
+#[allow(dead_code, unused_imports)]
+mod ibc_oracle;
+#[allow(dead_code, unused_imports)]
+mod market_impact;
+#[allow(dead_code, unused_imports)]
+mod ohlcv;
+#[allow(dead_code, unused_imports)]
+mod treasury;
 // #484: two-tier (soft clamp / hard reject) price bounds.
 #[allow(dead_code, unused_imports)]
 mod price_bounds;
@@ -413,6 +438,68 @@ mod capability_matrix_tests;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod prop_tests;
+
+// #956 — economics and relayer test suites were orphaned (never compiled).
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod fee_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod staking_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod treasury_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod quota_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod relayer_batch_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod relayer_bond_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod relayer_dashboard_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod whitelist_tests;
+
+// #955 — storage and upgrade test suites were orphaned (never compiled).
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod storage_migration_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod storage_round_trip_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod ttl_boundary_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod snapshot_upgrade_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod explicit_history_pruning_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod compaction_sharding_budget_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod history_ring_buffer_tests;
 
 // #505 — independent reference implementation + differential suite against it.
 #[cfg(test)]
@@ -568,6 +655,39 @@ mod kani_proofs;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod attack_regression_tests;
+
+// #954 — security suites that were previously never compiled or run.
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod admin_compromise_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod adversarial_security_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod ci_security_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod cross_chain_replay_audit_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod cross_chain_security_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod decoder_forgery_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod dos_protection_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod timelock_bypass_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
