@@ -1,8 +1,8 @@
 #![no_std]
-// soroban-sdk 26 deprecates `Events::publish` in favour of the `#[contractevent]`
-// macro. Migrating all 24 publish call-sites is a larger refactor; allow the
-// deprecation (including `String::from_slice`) until that migration lands.
-#![allow(deprecated)]
+// NOTE: soroban-sdk 26 deprecates `Events::publish` in favour of the
+// `#[contractevent]` macro. Deprecation allowances are applied narrowly at each
+// remaining call-site (see `events.rs`, `spread_indicator.rs`) rather than
+// crate-wide, so new deprecated usages are still flagged.
 // Soroban entrypoints are ABI surface: their parameter lists are fixed by the
 // SEP-40 interface and by the `#[contractimpl]`/`#[contractclient]`-generated
 // client, so clippy's argument-count heuristic cannot be acted on without
@@ -349,7 +349,7 @@ mod source_comparison;
 // #402: source onboarding / offboarding lifecycle.
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issues_398_400_401_402_tests;
+mod source_lifecycle_blackout_comparison_tests;
 #[allow(dead_code, unused_imports)]
 mod source_lifecycle;
 
@@ -562,6 +562,16 @@ mod model_state_machine_tests;
 #[allow(dead_code, unused_imports)]
 mod kani_proofs;
 
+// #958 — SEP-40 conformance and minimal-oracle differential suites back the
+// conformance claims, so they are wired into the test build.
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod sep40_integration_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod minimal_oracle_diff_tests;
+
 // #511 — Attack-regression corpus. Runs as its own CI job (make attack-gate)
 // so the security corpus has an explicit time budget separate from the rest of
 // the suite. See docs/security/attack-regression-corpus.md.
@@ -582,7 +592,7 @@ mod wasm_conformance_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issues_491_492_493_494_tests;
+mod risk_tier_sanity_freshness_scorecard_tests;
 
 // #689 — Upgrade authorization is bound to the approved release artifact: a
 // substituted WASM hash is refused before any mutation. See
@@ -7982,35 +7992,35 @@ mod did_bridge_metadata_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_307_alert_rules_tests;
+mod alert_rules_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_308_health_monitoring_tests;
+mod health_monitoring_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_309_rate_limiting_tests;
+mod rate_limiting_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_310_fee_market_tests;
+mod fee_market_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_378_lazy_loading_tests;
+mod lazy_loading_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_379_batch_writes_tests;
+mod batch_writes_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_380_memory_allocation_tests;
+mod memory_allocation_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_381_adaptive_ttl_tests;
+mod adaptive_ttl_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
@@ -8030,11 +8040,11 @@ mod invariant_harness_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issues_483_486_tests;
+mod aggregation_hardening_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issues_487_490_tests;
+mod risk_tier_sanity_freshness_scorecard_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
