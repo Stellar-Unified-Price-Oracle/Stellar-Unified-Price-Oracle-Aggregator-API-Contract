@@ -349,7 +349,7 @@ mod source_comparison;
 // #402: source onboarding / offboarding lifecycle.
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issues_398_400_401_402_tests;
+mod source_lifecycle_blackout_comparison_tests;
 #[allow(dead_code, unused_imports)]
 mod source_lifecycle;
 
@@ -582,7 +582,7 @@ mod wasm_conformance_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issues_491_492_493_494_tests;
+mod risk_tier_sanity_freshness_scorecard_tests;
 
 // #689 — Upgrade authorization is bound to the approved release artifact: a
 // substituted WASM hash is refused before any mutation. See
@@ -7982,35 +7982,35 @@ mod did_bridge_metadata_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_307_alert_rules_tests;
+mod alert_rules_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_308_health_monitoring_tests;
+mod health_monitoring_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_309_rate_limiting_tests;
+mod rate_limiting_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_310_fee_market_tests;
+mod fee_market_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_378_lazy_loading_tests;
+mod lazy_loading_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_379_batch_writes_tests;
+mod batch_writes_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_380_memory_allocation_tests;
+mod memory_allocation_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_381_adaptive_ttl_tests;
+mod adaptive_ttl_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
@@ -8030,11 +8030,11 @@ mod invariant_harness_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issues_483_486_tests;
+mod aggregation_hardening_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issues_487_490_tests;
+mod risk_tier_sanity_freshness_scorecard_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
