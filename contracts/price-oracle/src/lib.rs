@@ -3805,6 +3805,30 @@ impl PriceOracleContract {
         result
     }
 
+    /// Latest price for `asset`, failing with a typed error when it is stale (#1004).
+    ///
+    /// Unlike [`lastprice`](Self::lastprice), which returns `None` for a stale
+    /// aggregate, this endpoint panics with [`ErrorCode::StalePrice`] so callers
+    /// can distinguish staleness from a missing price.
+    ///
+    /// # Arguments
+    ///
+    /// * `env` - The Soroban execution environment.
+    /// * `asset` - The asset to price.
+    /// * `max_age` - Maximum accepted age of the stored aggregate, in seconds.
+    ///
+    /// # Errors
+    ///
+    /// * [`ErrorCode::AssetNotFound`] — non-`Stellar` asset, unregistered asset,
+    ///   or no positive aggregate stored.
+    /// * [`ErrorCode::StalePrice`] — the stored aggregate is older than `max_age`.
+    pub fn lastprice_checked(env: Env, asset: Asset, max_age: u64) -> PriceData {
+        enter_reentrancy_guard(&env);
+        let result = prices::lastprice_checked(&env, asset, max_age);
+        exit_reentrancy_guard(&env);
+        result
+    }
+
     /// Batched variant of [`lastprice`](Self::lastprice) for lending protocols.
     ///
     /// Returns one entry per input asset, in the same order; assets without a
