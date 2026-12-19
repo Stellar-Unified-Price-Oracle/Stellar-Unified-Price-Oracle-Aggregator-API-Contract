@@ -750,6 +750,22 @@ pub struct AssetResolutionSetEvent {
     pub resolution: u32,
 }
 
+// --- #1003: Per-asset heartbeat and deviation-threshold metadata ---
+
+/// Emitted when per-asset feed metadata (`max_age`, `deviation_bps`) is set or cleared.
+#[contractevent]
+#[derive(Clone)]
+pub struct AssetFeedMetadataSetEvent {
+    #[topic]
+    pub asset: Address,
+    #[topic]
+    pub admin: Address,
+    /// Heartbeat in seconds (0 = cleared / no heartbeat advertised).
+    pub max_age: u32,
+    /// Deviation threshold in basis points (0 = cleared).
+    pub deviation_bps: u32,
+}
+
 // --- #69: Periodic aggregation trigger ---
 
 /// Emitted when trigger_aggregation is called and aggregation succeeds.
