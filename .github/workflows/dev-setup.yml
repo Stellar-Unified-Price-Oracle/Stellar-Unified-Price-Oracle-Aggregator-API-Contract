@@ -24,3 +24,5 @@ jobs:
         run: rm -rf "$HOME/.rustup" "$HOME/.cargo"
       - name: One-command setup and full test run
         run: ./scripts/dev-setup.sh
+      - name: Verify the job is a required check
+        run: ./scripts/verify-required-check.sh "Dev setup (clean runner) / one-command"
