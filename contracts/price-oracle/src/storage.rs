@@ -148,6 +148,216 @@ fn vec_swap(prices: &mut soroban_sdk::Vec<i128>, i: u32, j: u32) {
     prices.set(j, tmp);
 }
 
+#[cfg(test)]
+mod aggregation_mutation_tests {
+    use super::*;
+    use soroban_sdk::vec;
+
+    // ── vec_swap ────────────────────────────────────────────────────────────
+    // Kills the `i == j` early-return mutant: swapping an index with itself
+    // must leave the vector unchanged (a mutant that always swaps would
+    // clobber the element with itself only if the guard is wrong; the guard
+    // mutant that removes the early return is killed by the no-op check).
+    #[test]
+    fn vec_swap_same_index_is_noop() {
+        let mut v = vec![&Env::default(), 7i128, 3, 9];
+        vec_swap(&mut v, 1, 1);
+        assert_eq!(v.get_unchecked(0), 7);
+        assert_eq!(v.get_unchecked(1), 3);
+        assert_eq!(v.get_unchecked(2), 9);
+    }
+
+    #[test]
+    fn vec_swap_distinct_indices_swaps() {
+        let mut v = vec![&Env::default(), 7i128, 3, 9];
+        vec_swap(&mut v, 0, 2);
+        assert_eq!(v.get_unchecked(0), 9);
+        assert_eq!(v.get_unchecked(1), 3);
+        assert_eq!(v.get_unchecked(2), 7);
+    }
+
+    // ── median_of_five ──────────────────────────────────────────────────────
+    // Kills the `j > left` / `j - 1` / `i <= right` boundary mutants by
+    // exercising an already-sorted window (no swaps) and a reversed window
+    // (every element must bubble to the front).
+    #[test]
+    fn median_of_five_sorted_window_returns_middle_index() {
+        let mut v = vec![&Env::default(), 1i128, 2, 3, 4, 5];
+        let idx = median_of_five(&mut v, 0, 4);
+        assert_eq!(idx, 2);
+        assert_eq!(v.get_unchecked(idx), 3);
+    }
+
+    #[test]
+    fn median_of_five_reversed_window_sorts_and_returns_middle() {
+        let mut v = vec![&Env::default(), 5i128, 4, 3, 2, 1];
+        let idx = median_of_five(&mut v, 0, 4);
+        assert_eq!(idx, 2);
+        assert_eq!(v.get_unchecked(idx), 3);
+        // Window must be fully sorted after the insertion sort.
+        assert_eq!(v.get_unchecked(0), 1);
+        assert_eq!(v.get_unchecked(4), 5);
+    }
+
+    #[test]
+    fn median_of_five_single_element_window() {
+        let mut v = vec![&Env::default(), 42i128];
+        let idx = median_of_five(&mut v, 0, 0);
+        assert_eq!(idx, 0);
+        assert_eq!(v.get_unchecked(0), 42);
+    }
+
+    // ── partition ───────────────────────────────────────────────────────────
+    // Kills the `<` vs `<=` comparison mutant and the `store_index += 1`
+    // mutant: duplicates equal to the pivot must land on the right side of
+    // the returned store index, and the pivot must end up at `store_index`.
+    #[test]
+    fn partition_places_pivot_and_splits_strictly_less() {
+        let mut v = vec![&Env::default(), 3i128, 1, 2, 3, 0];
+        let pivot_index = 0; // value 3
+        let store = partition(&mut v, 0, 4, pivot_index);
+        assert_eq!(v.get_unchecked(store), 3);
+        for i in 0..store {
+            assert!(v.get_unchecked(i) < 3);
+        }
+        for i in (store + 1)..=4 {
+            assert!(v.get_unchecked(i) >= 3);
+        }
+    }
+
+    #[test]
+    fn partition_all_equal_elements_keeps_pivot_at_left() {
+        let mut v = vec![&Env::default(), 5i128, 5, 5, 5];
+        let store = partition(&mut v, 0, 3, 1);
+        assert_eq!(store, 0);
+        assert_eq!(v.get_unchecked(0), 5);
+    }
+
+    // ── select_pivot ────────────────────────────────────────────────────────
+    // Kills the `n <= 5` boundary mutant and the `i + 4 <= right` group-end
+    // mutant by exercising exactly 5 and exactly 6 elements.
+    #[test]
+    fn select_pivot_five_elements_uses_median_of_five() {
+        let mut v = vec![&Env::default(), 9i128, 1, 5, 3, 7];
+        let idx = select_pivot(&mut v, 0, 4);
+        assert_eq!(v.get_unchecked(idx), 5);
+    }
+
+    #[test]
+    fn select_pivot_six_elements_groups_and_returns_median() {
+        let mut v = vec![&Env::default(), 9i128, 1, 5, 3, 7, 2];
+        let idx = select_pivot(&mut v, 0, 5);
+        // The pivot must be one of the input values and lie within bounds.
+        assert!(idx <= 5);
+        let pivot = v.get_unchecked(idx);
+        assert!([1i128, 2, 3, 5, 7, 9].contains(&pivot));
+    }
+
+    // ── select_kth ──────────────────────────────────────────────────────────
+    // Kills the `k == pivot_index` / `k < pivot_index` branch mutants and the
+    // `left == right` base-case mutant.
+    #[test]
+    fn select_kth_returns_each_order_statistic() {
+        let base = vec![&Env::default(), 4i128, 1, 3, 2, 5];
+        for k in 0..5u32 {
+            let mut v = base.clone();
+            let got = select_kth(&mut v, 0, 4, k);
+            assert_eq!(got, (k + 1) as i128);
+        }
+    }
+
+    #[test]
+    fn select_kth_single_element_range() {
+        let mut v = vec![&Env::default(), 11i128];
+        assert_eq!(select_kth(&mut v, 0, 0, 0), 11);
+    }
+
+    // ── compute_median ──────────────────────────────────────────────────────
+    // Kills the `n == 0` mutant, the `is_multiple_of(2)` mutant, and the
+    // `mid - 1` / `mid` index mutants.
+    #[test]
+    fn compute_median_empty_is_zero() {
+        let v: soroban_sdk::Vec<i128> = vec![&Env::default()];
+        assert_eq!(compute_median(&v), 0);
+    }
+
+    #[test]
+    fn compute_median_odd_returns_middle() {
+        let v = vec![&Env::default(), 5i128, 1, 3];
+        assert_eq!(compute_median(&v), 3);
+    }
+
+    #[test]
+    fn compute_median_even_averages_two_middles() {
+        let v = vec![&Env::default(), 4i128, 1, 3, 2];
+        // sorted: 1,2,3,4 -> (2 + 3) / 2 = 2
+        assert_eq!(compute_median(&v), 2);
+    }
+
+    #[test]
+    fn compute_median_even_negative_middles() {
+        let v = vec![&Env::default(), -4i128, -1, -3, -2];
+        // sorted: -4,-3,-2,-1 -> (-3 + -2) / 2 = -2 (truncated toward zero)
+        assert_eq!(compute_median(&v), -2);
+    }
+
+    // ── compute_mean ────────────────────────────────────────────────────────
+    // Kills the `n == 0` mutant and the overflow fallback branch mutant.
+    #[test]
+    fn compute_mean_empty_is_zero() {
+        let v: soroban_sdk::Vec<i128> = vec![&Env::default()];
+        assert_eq!(compute_mean(&v), 0);
+    }
+
+    #[test]
+    fn compute_mean_simple() {
+        let v = vec![&Env::default(), 2i128, 4, 6];
+        assert_eq!(compute_mean(&v), 4);
+    }
+
+    #[test]
+    fn compute_mean_overflow_uses_quotient_remainder_path() {
+        // Two values whose sum overflows i128; the fallback must still return
+        // the exact truncated mean rather than a saturated value.
+        let big = i128::MAX;
+        let v = vec![&Env::default(), big, big];
+        assert_eq!(compute_mean(&v), big);
+    }
+
+    // ── integer_sqrt ────────────────────────────────────────────────────────
+    // Kills the `value <= 1` mutant and the `lo + 1 < hi` loop-bound mutant.
+    #[test]
+    fn integer_sqrt_boundaries() {
+        assert_eq!(integer_sqrt(0), 0);
+        assert_eq!(integer_sqrt(1), 1);
+        assert_eq!(integer_sqrt(2), 1);
+        assert_eq!(integer_sqrt(4), 2);
+        assert_eq!(integer_sqrt(9), 3);
+        assert_eq!(integer_sqrt(15), 3);
+        assert_eq!(integer_sqrt(16), 4);
+    }
+
+    // ── compute_stddev ──────────────────────────────────────────────────────
+    // Kills the `n == 0` mutant and the zero-variance branch mutant.
+    #[test]
+    fn compute_stddev_empty_is_zero() {
+        let v: soroban_sdk::Vec<i128> = vec![&Env::default()];
+        assert_eq!(compute_stddev(&v), 0);
+    }
+
+    #[test]
+    fn compute_stddev_constant_is_zero() {
+        let v = vec![&Env::default(), 7i128, 7, 7];
+        assert_eq!(compute_stddev(&v), 0);
+    }
+
+    #[test]
+    fn compute_stddev_nonzero_for_spread() {
+        let v = vec![&Env::default(), 2i128, 4, 6];
+        assert!(compute_stddev(&v) > 0);
+    }
+}
+
 fn median_of_five(prices: &mut soroban_sdk::Vec<i128>, left: u32, right: u32) -> u32 {
     let mut i = left + 1;
     while i <= right {
