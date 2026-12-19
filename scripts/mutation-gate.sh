@@ -145,6 +145,20 @@ per_module_files() {
   done < "$THRESHOLDS_CONF"
 }
 
+# diff_touches <file> -> success when the PR diff touches that source file.
+#
+# #987: PR runs are scoped to changed files. A module whose file is untouched
+# by the diff has nothing to mutate, so its job is skipped instead of running
+# cargo-mutants over an empty in-diff set (which reports "no results" and
+# fails the gate). Without a diff (weekly schedule, workflow_dispatch) every
+# module runs the full set.
+diff_touches() {
+  local file="$1" diff="${DIFF_FILE:-pr.diff}"
+  [[ -z "${DIFF_ARGS:-}" ]] && return 0
+  [[ -f "$diff" ]] || return 0
+  grep -qE "^(\+\+\+|---) [ab]/.*${file}\$" "$diff"
+}
+
 # waiver_count -> number of real (non-comment) waiver entries.
 waiver_count() {
   [[ -f "$WAIVERS_FILE" ]] || { echo 0; return; }
@@ -160,6 +174,10 @@ generate_per_module() {
   local file out rc
   while read -r file; do
     [[ -n "$file" ]] || continue
+    if ! diff_touches "$file"; then
+      echo "skipping $file: not touched by the PR diff (#987)"
+      continue
+    fi
     out="mutants-per-module/${file%.rs}"
     # cargo-mutants does not create missing parent directories.
     mkdir -p "$out"
