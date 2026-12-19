@@ -1,4 +1,4 @@
-use soroban_sdk::contracterror;
+// Removed: orphaned duplicate of `errors.rs` (issue #960).
 
 /// Error codes returned by the price oracle contract.
 ///
