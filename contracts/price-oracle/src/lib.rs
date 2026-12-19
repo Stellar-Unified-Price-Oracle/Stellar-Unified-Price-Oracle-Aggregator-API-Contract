@@ -594,6 +594,39 @@ mod kani_proofs;
 #[allow(dead_code, unused_imports)]
 mod attack_regression_tests;
 
+// #954 — security suites that were previously never compiled or run.
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod admin_compromise_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod adversarial_security_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod ci_security_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod cross_chain_replay_audit_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod cross_chain_security_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod decoder_forgery_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod dos_protection_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod timelock_bypass_tests;
+
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod wasm_binary_size_tests;
