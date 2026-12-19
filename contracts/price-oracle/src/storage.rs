@@ -252,39 +252,52 @@ pub fn compute_mean(prices: &soroban_sdk::Vec<i128>) -> i128 {
     sum / (n as i128)
 }
 
-fn integer_sqrt(value: i128) -> i128 {
+/// Exact integer square root of a `u128`, computed without any saturating
+/// arithmetic. Returns `None` when the root does not fit in a `u32`.
+fn integer_sqrt_u128(value: u128) -> Option<u32> {
     if value <= 1 {
-        return value;
+        return Some(value as u32);
     }
 
-    let mut lo = 0i128;
-    let mut hi = value;
+    let mut lo: u128 = 0;
+    let mut hi: u128 = value;
     while lo + 1 < hi {
         let mid = lo + (hi - lo) / 2;
-        if mid.saturating_mul(mid) <= value {
+        // `mid <= value <= u128::MAX`, so `mid * mid` can overflow; compare
+        // against `value / mid` instead of multiplying.
+        if mid <= value / mid {
             lo = mid;
         } else {
             hi = mid;
         }
     }
-    lo
+    u32::try_from(lo).ok()
 }
 
-pub fn compute_stddev(prices: &soroban_sdk::Vec<i128>) -> u32 {
+/// Standard deviation of `prices`, or `None` when the dispersion cannot be
+/// represented (issue #971: no saturating arithmetic in the dispersion maths).
+pub fn compute_stddev(prices: &soroban_sdk::Vec<i128>) -> Option<u32> {
     let n = prices.len();
     if n == 0 {
-        return 0;
+        return Some(0);
     }
 
     let mean = compute_mean(prices);
-    let mut sum_sq: i128 = 0;
+    let mut sum_sq: u128 = 0;
     for i in 0..n {
-        let diff = prices.get_unchecked(i) - mean;
-        sum_sq = sum_sq.saturating_add(diff.saturating_mul(diff));
+        let p = prices.get_unchecked(i);
+        // `p - mean` can overflow i128 for extreme inputs; widen to u128.
+        let diff: u128 = if p >= mean {
+            (p as u128) - (mean as u128)
+        } else {
+            (mean as u128) - (p as u128)
+        };
+        let sq = diff.checked_mul(diff)?;
+        sum_sq = sum_sq.checked_add(sq)?;
     }
 
-    let variance = sum_sq / (n as i128);
-    integer_sqrt(variance).max(0) as u32
+    let variance = sum_sq / (n as u128);
+    integer_sqrt_u128(variance)
 }
 
 pub fn compute_confidence_bps(prices: &soroban_sdk::Vec<i128>) -> u32 {
@@ -298,7 +311,10 @@ pub fn compute_confidence_bps(prices: &soroban_sdk::Vec<i128>) -> u32 {
         return 0;
     }
 
-    let stddev = compute_stddev(prices) as u128;
+    let stddev = match compute_stddev(prices) {
+        Some(sd) => sd as u128,
+        None => return u32::MAX,
+    };
     ((stddev.saturating_mul(10000u128)) / (mean as u128)) as u32
 }
 
@@ -367,13 +383,29 @@ pub fn compute_vwap(prices: &soroban_sdk::Vec<i128>, volumes: &soroban_sdk::Vec<
 
     let mut weighted_sum: i128 = 0;
     let mut total_volume: i128 = 0;
+    let mut overflowed = false;
     for i in 0..n {
         let volume = volumes.get_unchecked(i);
         if volume <= 0 {
             continue;
         }
-        weighted_sum = weighted_sum.saturating_add(prices.get_unchecked(i).saturating_mul(volume));
-        total_volume = total_volume.saturating_add(volume);
+        match prices.get_unchecked(i).checked_mul(volume) {
+            Some(product) => match weighted_sum.checked_add(product) {
+                Some(sum) => weighted_sum = sum,
+                None => overflowed = true,
+            },
+            None => overflowed = true,
+        }
+        match total_volume.checked_add(volume) {
+            Some(total) => total_volume = total,
+            None => overflowed = true,
+        }
+    }
+
+    if overflowed {
+        // Never return a saturated VWAP: fall back to the unweighted mean,
+        // which is bounded by the input prices and cannot overflow.
+        return compute_mean(prices);
     }
 
     if total_volume == 0 {
