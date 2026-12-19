@@ -17,6 +17,13 @@
 #[macro_use]
 extern crate std;
 
+// #997 — `core` profile: only SEP-40, sources and admin are compiled.
+// Every module below that is not part of the core surface is gated with
+// `#[cfg(not(feature = "core"))]`; the core modules (admin, sources, prices,
+// types, errors, events, storage, core_pricing, input_validation, rbac,
+// whitelisting, assets, metadata, health, pause, reentrancy, rate_limiting,
+// gas_metering, constant_time, admin_op_limits) stay unconditional.
+#[cfg(not(feature = "core"))]
 #[allow(dead_code, unused_imports)]
 mod adaptive_quorum;
 #[allow(dead_code, unused_imports)]
@@ -3794,6 +3801,46 @@ impl PriceOracleContract {
     pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
         enter_reentrancy_guard(&env);
         let result = prices::lastprice(&env, asset);
+        exit_reentrancy_guard(&env);
+        result
+    }
+
+    /// Latest price for `asset`, failing with a typed error when it is stale (#1004).
+    ///
+    /// Unlike [`lastprice`](Self::lastprice), which returns `None` for a stale
+    /// aggregate, this endpoint panics with [`ErrorCode::StalePrice`] so callers
+    /// can distinguish staleness from a missing price.
+    ///
+    /// # Arguments
+    ///
+    /// * `env` - The Soroban execution environment.
+    /// * `asset` - The asset to price.
+    /// * `max_age` - Maximum accepted age of the stored aggregate, in seconds.
+    ///
+    /// # Errors
+    ///
+    /// * [`ErrorCode::AssetNotFound`] — non-`Stellar` asset, unregistered asset,
+    ///   or no positive aggregate stored.
+    /// * [`ErrorCode::StalePrice`] — the stored aggregate is older than `max_age`.
+    pub fn lastprice_checked(env: Env, asset: Asset, max_age: u64) -> PriceData {
+        enter_reentrancy_guard(&env);
+        let result = prices::lastprice_checked(&env, asset, max_age);
+        exit_reentrancy_guard(&env);
+        result
+    }
+
+    /// Batched variant of [`lastprice`](Self::lastprice) for lending protocols.
+    ///
+    /// Returns one entry per input asset, in the same order; assets without a
+    /// fresh price yield `None`.
+    ///
+    /// # Errors
+    ///
+    /// * [`ErrorCode::InvalidConfiguration`] — if `assets.len()` exceeds
+    ///   [`prices::MAX_LASTPRICES_BATCH`] (50).
+    pub fn lastprices(env: Env, assets: Vec<Asset>) -> Vec<Option<PriceData>> {
+        enter_reentrancy_guard(&env);
+        let result = prices::lastprices(&env, assets);
         exit_reentrancy_guard(&env);
         result
     }

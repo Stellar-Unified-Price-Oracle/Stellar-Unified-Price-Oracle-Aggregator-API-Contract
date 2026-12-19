@@ -28,6 +28,8 @@
 - [ ] Events are emitted for state-changing operations
 - [ ] Authorization checks are in place for admin-only functions
 - [ ] WASM size delta, endpoint delta, `DataKey` variants and migration notes sections are filled in
+- [ ] No new orphaned files (every added file is referenced by code, docs, or CI) and no new crate-wide `#![allow(...)]` attributes
+- [ ] Reviewed against the reviewer guidelines in #884
 
 ## Interface changes
 - [ ] Ran `scripts/devx/gen_interface.py` and `scripts/devx/gen_error_registry.py`
