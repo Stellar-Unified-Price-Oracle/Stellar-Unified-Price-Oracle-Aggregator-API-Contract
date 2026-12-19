@@ -2006,6 +2006,27 @@ pub fn lastprice(env: &Env, asset: Asset) -> Option<PriceData> {
     })
 }
 
+/// Maximum number of assets accepted by [`lastprices`].
+pub const MAX_LASTPRICES_BATCH: u32 = 50;
+
+/// Batched variant of [`lastprice`]: returns the latest price for each asset in
+/// `assets`, in the same order. Assets with no fresh price yield `None`.
+///
+/// # Errors
+///
+/// * [`ErrorCode::InvalidConfiguration`] — if `assets.len()` exceeds
+///   [`MAX_LASTPRICES_BATCH`].
+pub fn lastprices(env: &Env, assets: Vec<Asset>) -> Vec<Option<PriceData>> {
+    if assets.len() > MAX_LASTPRICES_BATCH {
+        panic_with_error!(env, ErrorCode::InvalidConfiguration);
+    }
+    let mut out: Vec<Option<PriceData>> = Vec::new(env);
+    for i in 0..assets.len() {
+        out.push_back(lastprice(env, assets.get_unchecked(i)));
+    }
+    out
+}
+
 pub fn price(env: &Env, asset: Asset, timestamp: u64) -> Option<PriceData> {
     let addr = match asset {
         Asset::Stellar(a) => a,

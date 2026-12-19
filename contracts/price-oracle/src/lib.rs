@@ -3805,6 +3805,22 @@ impl PriceOracleContract {
         result
     }
 
+    /// Batched variant of [`lastprice`](Self::lastprice) for lending protocols.
+    ///
+    /// Returns one entry per input asset, in the same order; assets without a
+    /// fresh price yield `None`.
+    ///
+    /// # Errors
+    ///
+    /// * [`ErrorCode::InvalidConfiguration`] — if `assets.len()` exceeds
+    ///   [`prices::MAX_LASTPRICES_BATCH`] (50).
+    pub fn lastprices(env: Env, assets: Vec<Asset>) -> Vec<Option<PriceData>> {
+        enter_reentrancy_guard(&env);
+        let result = prices::lastprices(&env, assets);
+        exit_reentrancy_guard(&env);
+        result
+    }
+
     /// Consumer-authorized variant of [`lastprice`](Self::lastprice).
     ///
     /// `consumer` must authorize this call and must be permitted under the current
