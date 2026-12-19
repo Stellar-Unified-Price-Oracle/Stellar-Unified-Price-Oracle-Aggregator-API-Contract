@@ -4,6 +4,9 @@ use proptest::prelude::*;
 use soroban_sdk::Env;
 
 use crate::storage::compute_median;
+use crate::test_helpers::{ledger_default, setup_contract};
+use soroban_sdk::testutils::Address as _;
+use soroban_sdk::{Address, String};
 
 fn to_sdk_vec(env: &Env, v: &[i64]) -> soroban_sdk::Vec<i128> {
     let mut sv = soroban_sdk::Vec::new(env);
