@@ -383,13 +383,29 @@ pub fn compute_vwap(prices: &soroban_sdk::Vec<i128>, volumes: &soroban_sdk::Vec<
 
     let mut weighted_sum: i128 = 0;
     let mut total_volume: i128 = 0;
+    let mut overflowed = false;
     for i in 0..n {
         let volume = volumes.get_unchecked(i);
         if volume <= 0 {
             continue;
         }
-        weighted_sum = weighted_sum.saturating_add(prices.get_unchecked(i).saturating_mul(volume));
-        total_volume = total_volume.saturating_add(volume);
+        match prices.get_unchecked(i).checked_mul(volume) {
+            Some(product) => match weighted_sum.checked_add(product) {
+                Some(sum) => weighted_sum = sum,
+                None => overflowed = true,
+            },
+            None => overflowed = true,
+        }
+        match total_volume.checked_add(volume) {
+            Some(total) => total_volume = total,
+            None => overflowed = true,
+        }
+    }
+
+    if overflowed {
+        // Never return a saturated VWAP: fall back to the unweighted mean,
+        // which is bounded by the input prices and cannot overflow.
+        return compute_mean(prices);
     }
 
     if total_volume == 0 {
