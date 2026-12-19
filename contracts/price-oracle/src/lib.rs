@@ -23,10 +23,7 @@ mod adaptive_quorum;
 mod admin;
 #[allow(dead_code, unused_imports)]
 mod admin_op_limits;
-#[allow(dead_code, unused_imports)]
-mod alert_severity;
-#[allow(dead_code, unused_imports)]
-mod alerting;
+// #964 — single consolidated alert module (was alert_severity + alerting + alerts).
 #[allow(dead_code, unused_imports)]
 mod alerts;
 #[allow(dead_code, unused_imports)]
