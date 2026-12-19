@@ -55,6 +55,10 @@ mod constant_time;
 mod derived_feeds;
 #[allow(dead_code, unused_imports)]
 mod median_determinism;
+// #980 — differential test: minimal-oracle vs price-oracle on identical inputs.
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod minimal_oracle_diff_tests;
 #[allow(dead_code, unused_imports)]
 pub mod param_registry;
 #[allow(dead_code, unused_imports)]
