@@ -57,6 +57,15 @@ fn test_initialize_twice() {
 }
 
 #[test]
+#[should_panic(expected = "Error(Contract, #192)")]
+fn test_get_admin_before_initialize_is_typed_error() {
+    let e = Env::default();
+    let client = create_contract(&e);
+
+    client.get_admin();
+}
+
+#[test]
 fn test_set_admin() {
     let e = Env::default();
     let (client, _) = setup_contract(&e);

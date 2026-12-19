@@ -14,7 +14,10 @@ pub use crate::reentrancy::{enter as enter_reentrancy_guard, exit as exit_reentr
 pub const DEFAULT_EXPIRY_LEDGERS: u32 = 17_280;
 
 pub fn get_admin(env: &Env) -> Address {
-    env.storage().persistent().get(&DataKey::Admin).unwrap()
+    env.storage()
+        .persistent()
+        .get(&DataKey::Admin)
+        .unwrap_or_else(|| panic_with_error!(env, ErrorCode::ConfigMissing))
 }
 
 pub fn check_source(env: &Env, addr: &Address) {
