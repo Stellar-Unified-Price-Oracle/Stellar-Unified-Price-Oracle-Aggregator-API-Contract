@@ -439,6 +439,39 @@ mod capability_matrix_tests;
 #[allow(dead_code, unused_imports)]
 mod prop_tests;
 
+// #956 — economics and relayer test suites were orphaned (never compiled).
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod fee_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod staking_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod treasury_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod quota_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod relayer_batch_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod relayer_bond_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod relayer_dashboard_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod whitelist_tests;
+
 // #505 — independent reference implementation + differential suite against it.
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
