@@ -441,35 +441,6 @@ pub fn mark_source_active(env: &Env, source: &Address) {
     env.storage().persistent().remove(&key);
 }
 
-/// Not currently wired into `get_price` — kept for a future rate-limiting pass.
-#[allow(dead_code)]
-pub fn check_rate_limit(env: &Env, consumer: &Address) -> bool {
-    let ledger = env.ledger().sequence();
-    let key = DataKey::QueryCount(consumer.clone(), ledger);
-    let count: u32 = env.storage().temporary().get(&key).unwrap_or(0);
-    let rate_limit_key = DataKey::QueryRateLimit;
-    let max_queries: u32 = env
-        .storage()
-        .persistent()
-        .get(&rate_limit_key)
-        .unwrap_or(DEFAULT_QUERY_RATE_LIMIT);
-    count < max_queries
-}
-
-/// Not currently wired into `get_price` — kept for a future rate-limiting pass.
-#[allow(dead_code)]
-pub fn increment_query_count(env: &Env, consumer: &Address) -> u32 {
-    let ledger = env.ledger().sequence();
-    let key = DataKey::QueryCount(consumer.clone(), ledger);
-    let count: u32 = env.storage().temporary().get(&key).unwrap_or(0);
-    let new_count = count + 1;
-    env.storage().temporary().set(&key, &new_count);
-    env.storage()
-        .temporary()
-        .extend_ttl(&key, LEDGER_THRESHOLD, LEDGER_BUMP);
-    new_count
-}
-
 pub fn read_subscription_expiry(env: &Env, consumer: &Address) -> Option<u64> {
     let key = DataKey::SubscriptionExpiry(consumer.clone());
     env.storage().persistent().get(&key)
@@ -496,19 +467,6 @@ pub fn write_subscription_plans(env: &Env, plans: &SubscriptionPlans) {
 pub fn get_plan_amount(env: &Env, duration: u32) -> Option<i128> {
     let plans = read_subscription_plans(env);
     plans.get(duration)
-}
-
-/// Only reachable today via `check_rate_limit_and_increment`, which is itself unwired.
-#[allow(dead_code)]
-pub fn is_subscribed(env: &Env, consumer: &Address) -> bool {
-    let key = DataKey::SubscriptionExpiry(consumer.clone());
-    let expiry: u64 = env.storage().persistent().get(&key).unwrap_or(0);
-    if expiry > 0 {
-        let ledger_timestamp = env.ledger().timestamp();
-        expiry > ledger_timestamp
-    } else {
-        false
-    }
 }
 
 /// Gather TTL status for known storage entries. Exact remaining TTL values
