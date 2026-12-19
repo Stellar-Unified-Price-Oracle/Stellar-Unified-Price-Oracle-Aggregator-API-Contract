@@ -472,6 +472,35 @@ mod relayer_dashboard_tests;
 #[allow(dead_code, unused_imports)]
 mod whitelist_tests;
 
+// #955 — storage and upgrade test suites were orphaned (never compiled).
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod storage_migration_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod storage_round_trip_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod ttl_boundary_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod snapshot_upgrade_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod explicit_history_pruning_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod compaction_sharding_budget_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod history_ring_buffer_tests;
+
 // #505 — independent reference implementation + differential suite against it.
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
