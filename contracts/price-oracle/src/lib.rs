@@ -1,8 +1,8 @@
 #![no_std]
-// soroban-sdk 26 deprecates `Events::publish` in favour of the `#[contractevent]`
-// macro. Migrating all 24 publish call-sites is a larger refactor; allow the
-// deprecation (including `String::from_slice`) until that migration lands.
-#![allow(deprecated)]
+// NOTE: soroban-sdk 26 deprecates `Events::publish` in favour of the
+// `#[contractevent]` macro. Deprecation allowances are applied narrowly at each
+// remaining call-site (see `events.rs`, `spread_indicator.rs`) rather than
+// crate-wide, so new deprecated usages are still flagged.
 // Soroban entrypoints are ABI surface: their parameter lists are fixed by the
 // SEP-40 interface and by the `#[contractimpl]`/`#[contractclient]`-generated
 // client, so clippy's argument-count heuristic cannot be acted on without
