@@ -48,6 +48,18 @@ jobs:
           path: target/wasm32v1-none/release/price_oracle.wasm
           if-no-files-found: error
           retention-days: 7
+      # #996: per-module WASM size breakdown, published on every PR.
+      - name: Install twiggy
+        run: cargo install twiggy --locked
+      - name: WASM size report
+        run: make size-report
+      - name: Upload WASM size report
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-size-report
+          path: size-artifacts/twiggy.txt
+          if-no-files-found: error
+          retention-days: 30
 
   contract:
     needs: malware-scan
