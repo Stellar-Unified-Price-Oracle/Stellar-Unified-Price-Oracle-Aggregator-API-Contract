@@ -1,8 +1,11 @@
 ---
-name: Bug report
-about: Report a bug in the price oracle contract
+name: Bug report (legacy markdown)
+about: Superseded by bug_report.yml — kept for reference only
 labels: bug
 ---
+
+> **Note:** This markdown template has been replaced by the YAML issue form
+> `bug_report.yml`. New bug reports should use that form.
 
 **Describe the bug**
 A clear description of what the bug is.
