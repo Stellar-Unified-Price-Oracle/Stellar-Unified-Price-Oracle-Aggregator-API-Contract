@@ -584,6 +584,52 @@ fn load_wasm_bytes() -> &'static [u8] {
 // gated behind the `wasm-artifact-tests` feature and skipped on a clean
 // checkout. Build the artifact with `make build` and run:
 //   cargo test -p price-oracle --lib --features wasm-artifact-tests
+// #974 — Core flow exercised against the compiled release WASM rather than the
+// native `register(PriceOracleContract, ())` path, so the artifact that ships is
+// the one under test. Gated behind `wasm-artifact-tests` like the upgrade tests
+// above; build the artifact with `make build` first.
+#[cfg(feature = "wasm-artifact-tests")]
+#[test]
+fn test_core_flow_against_compiled_wasm() {
+    let e = Env::default();
+    e.cost_estimate().disable_resource_limits();
+    e.cost_estimate().budget().reset_unlimited();
+    e.mock_all_auths();
+
+    let wasm_hash = load_wasm_hash(&e);
+    let contract_id = e.deployer().with_current_contract(wasm_hash).deployed_address();
+    let client = PriceOracleContractClient::new(&e, &contract_id);
+
+    let admin = Address::generate(&e);
+    client.initialize(
+        &admin,
+        &2u32,
+        &10u32,
+        &18u32,
+        &String::from_str(&e, "Stellar Price Oracle Aggregator"),
+    );
+    assert_eq!(client.get_admin_address(), admin);
+    assert_eq!(client.get_min_sources_required(), 2u32);
+
+    let source1 = register_test_source(&e, &client, "Source1");
+    let source2 = register_test_source(&e, &client, "Source2");
+    let source3 = register_test_source(&e, &client, "Source3");
+
+    let asset = register_test_asset(&e, &client);
+
+    let ts = 1234567890u64;
+    submit_test_price_n(&client, &source1, &asset, 100i128, ts, 1);
+    submit_test_price_n(&client, &source2, &asset, 200i128, ts, 1);
+    submit_test_price_n(&client, &source3, &asset, 300i128, ts, 1);
+
+    let last = client.lastprice(&asset);
+    assert_eq!(last.price, 200i128);
+
+    let prices = client.prices(&Vec::from_array(&e, [asset.clone()]));
+    assert_eq!(prices.len(), 1);
+    assert_eq!(prices.get_unchecked(0).price, 200i128);
+}
+
 #[cfg(feature = "wasm-artifact-tests")]
 #[test]
 fn test_upgrade() {
