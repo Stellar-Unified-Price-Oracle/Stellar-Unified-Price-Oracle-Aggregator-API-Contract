@@ -5,6 +5,7 @@ use soroban_sdk::{
     Address, Bytes, Env, String, Symbol, Vec,
 };
 
+use crate::errors::ErrorCode;
 use crate::test_helpers::*;
 use crate::{Asset, AssetMetadataUpdate, PriceData, PriceEntry};
 
@@ -22,6 +23,7 @@ fn test_initialize() {
         &String::from_str(&e, "Stellar Price Oracle Aggregator"),
     );
 
+    assert_eq!(client.get_admin(), admin);
     assert_eq!(client.get_admin_address(), admin);
     assert_eq!(client.get_min_sources_required(), 2u32);
     assert_eq!(client.get_max_history_length(), 10u32);
@@ -57,12 +59,13 @@ fn test_initialize_twice() {
 }
 
 #[test]
-#[should_panic(expected = "Error(Contract, #192)")]
-fn test_get_admin_before_initialize_is_typed_error() {
+fn test_admin_getters_report_missing_config_before_initialize() {
     let e = Env::default();
     let client = create_contract(&e);
+    let expected = soroban_sdk::Error::from_contract_error(ErrorCode::ConfigMissing as u32);
 
-    client.get_admin();
+    assert!(matches!(client.try_get_admin(), Err(Ok(err)) if err == expected));
+    assert!(matches!(client.try_get_admin_address(), Err(Ok(err)) if err == expected));
 }
 
 #[test]
