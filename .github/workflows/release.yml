@@ -10,6 +10,17 @@ permissions:
   contents: read
 
 jobs:
+  fmt:
+    name: Workspace formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check formatting across the whole workspace
+        run: cargo fmt --all -- --check
+
   release-evidence:
     name: Mainnet release evidence gate
     runs-on: ubuntu-latest
