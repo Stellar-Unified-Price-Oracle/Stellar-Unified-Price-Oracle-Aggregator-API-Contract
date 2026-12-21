@@ -33,6 +33,7 @@
 #   check-pins         - every dependency pinned exactly, lockfile in sync (#501)
 #   reproducible-build - two clean builds must produce identical WASM (#501)
 #   dr-drill           - disaster recovery restoration evidence drill (#620)
+#   error-registry-check - docs/error-codes.md matches errors.rs (#1058)
 
 # Determinism & Interleaving Suite (#516)
 #
@@ -44,7 +45,7 @@
         check-pins reproducible-build security rpc-gate indexer-trust \
         tx-review-gate redaction-gate trust-boundary source-count-bench \
         endpoint-budgets retention-bench burst-capacity malware-scan \
-        attack-gate fuzz-gate kani-gate size-gate
+        attack-gate fuzz-gate kani-gate size-gate error-registry-check
 
 all: build test
 
@@ -228,6 +229,13 @@ redaction-gate:
 trust-boundary: rpc-gate indexer-trust tx-review-gate redaction-gate
 	python3 -m pytest services/rpc_guard services/indexer services/tx_review \
 		services/evidence_redaction -q
+
+# #1058: the error-code registry is generated from errors.rs. Fails if
+# docs/error-codes.md, docs/errors/REGISTRY.md, docs/errors/registry.json or
+# docs/errors/errors.lock.json are stale, or if codes collide or were renumbered.
+# Regenerate with: python3 scripts/devx/gen_error_registry.py
+error-registry-check:
+	python3 scripts/devx/gen_error_registry.py --check
 
 # #620: disaster recovery restoration evidence drill. Restores a
 # production-shaped off-chain state backup into an isolated environment and
