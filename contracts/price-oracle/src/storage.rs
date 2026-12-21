@@ -67,6 +67,17 @@ pub fn check_registered_asset(env: &Env, asset: &Address) {
         .extend_ttl(&index_key, LEDGER_THRESHOLD, LEDGER_BUMP);
 }
 
+/// Enforces per-source asset allow-lists when the `SOURCE_ASSETS` feature flag
+/// is enabled.
+///
+/// **Default policy (allow-by-default, #1027):** If a source has an explicit
+/// `SourceAssets` entry, it may only submit for assets listed there (otherwise
+/// this panics with [`ErrorCode::NotAuthorized`]). If a source has **no**
+/// `SourceAssets` entry while `SOURCE_ASSETS` is enabled, it is intentionally
+/// allowed to submit for any registered asset — preserving backwards
+/// compatibility for legacy/unscoped sources — and a warning event
+/// ([`crate::events::UnrestrictedSourceSubmissionEvent`]) is emitted so
+/// operators can detect unconfigured sources.
 pub fn check_source_asset(env: &Env, source: &Address, asset: &Address) {
     if !crate::feature_flags::on(env, crate::feature_flags::SOURCE_ASSETS) {
         return;
@@ -83,6 +94,12 @@ pub fn check_source_asset(env: &Env, source: &Address, asset: &Address) {
             }
         }
         panic_with_error!(env, ErrorCode::NotAuthorized);
+    } else {
+        crate::events::UnrestrictedSourceSubmissionEvent {
+            source: source.clone(),
+            asset: asset.clone(),
+        }
+        .publish(env);
     }
 }
 
@@ -221,7 +238,10 @@ pub fn compute_median(prices: &soroban_sdk::Vec<i128>) -> i128 {
     if n.is_multiple_of(2) {
         let lower = select_kth(&mut selected, 0, n - 1, mid - 1);
         let upper = select_kth(&mut selected, 0, n - 1, mid);
-        lower + (upper - lower) / 2
+        // Overflow-free floor midpoint across the full `i128` range (#1032).
+        // Unlike `lower + (upper - lower) / 2`, this cannot overflow when
+        // `lower < 0 < upper` with large magnitudes.
+        (lower >> 1) + (upper >> 1) + (lower & upper & 1)
     } else {
         select_kth(&mut selected, 0, n - 1, mid)
     }
@@ -287,19 +307,35 @@ pub fn compute_stddev(prices: &soroban_sdk::Vec<i128>) -> u32 {
     integer_sqrt(variance).max(0) as u32
 }
 
+/// Sentinel value returned by [`compute_confidence_bps`] (and surfaced by
+/// `get_price_with_confidence`) when confidence cannot be computed — e.g. for
+/// an empty price set or a non-positive mean (#1026).
+///
+/// Using `u32::MAX` instead of `0` prevents consumers from misreading an
+/// unknown confidence score as "perfect confidence" (0 bps dispersion).
+pub const CONFIDENCE_UNKNOWN: u32 = u32::MAX;
+
+/// Computes the coefficient of variation of `prices` in basis points
+/// (`stddev * 10_000 / mean`).
+///
+/// Returns [`CONFIDENCE_UNKNOWN`] (`u32::MAX`) when `prices` is empty or the
+/// mean is non-positive (`mean <= 0`), so consumers cannot mistake an unknown
+/// dispersion for `0` bps (perfect confidence). Valid computed values are
+/// clamped to `u32::MAX - 1` so the sentinel remains unambiguous.
 pub fn compute_confidence_bps(prices: &soroban_sdk::Vec<i128>) -> u32 {
     let n = prices.len();
     if n == 0 {
-        return 0;
+        return CONFIDENCE_UNKNOWN;
     }
 
     let mean = compute_mean(prices);
     if mean <= 0 {
-        return 0;
+        return CONFIDENCE_UNKNOWN;
     }
 
     let stddev = compute_stddev(prices) as u128;
-    ((stddev.saturating_mul(10000u128)) / (mean as u128)) as u32
+    let bps = (stddev.saturating_mul(10000u128)) / (mean as u128);
+    bps.min((CONFIDENCE_UNKNOWN - 1) as u128) as u32
 }
 
 pub fn compute_trimmed_mean(prices: &soroban_sdk::Vec<i128>, trim_percent: u32) -> i128 {

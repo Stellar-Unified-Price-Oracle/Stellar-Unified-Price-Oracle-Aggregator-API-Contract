@@ -129,4 +129,41 @@ proptest! {
             expected
         );
     }
+
+    /// #1032: midpoint computation in `compute_median` never overflows across
+    /// the full `i128::MIN..=i128::MAX` domain and always matches the floor
+    /// midpoint `(lo >> 1) + (hi >> 1) + (lo & hi & 1)`.
+    #[test]
+    fn median_pair_full_i128_range_no_overflow(a in any::<i128>(), b in any::<i128>()) {
+        let env = Env::default();
+        let mut sv = soroban_sdk::Vec::new(&env);
+        sv.push_back(a);
+        sv.push_back(b);
+        let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+        let expected = (lo >> 1) + (hi >> 1) + (lo & hi & 1);
+        let m = compute_median(&sv);
+        prop_assert_eq!(m, expected);
+        prop_assert!(m >= lo && m <= hi);
+        prop_assert_eq!(crate::median_determinism::canonical_median(&sv), expected);
+    }
+}
+
+#[test]
+fn median_extreme_i128_endpoints_do_not_overflow() {
+    let env = Env::default();
+    let cases = [
+        (i128::MIN, i128::MAX, -1i128),
+        (i128::MAX, i128::MIN, -1i128),
+        (i128::MIN, i128::MIN, i128::MIN),
+        (i128::MAX, i128::MAX, i128::MAX),
+        (i128::MIN + 1, i128::MAX, 0i128),
+        (i128::MIN, 0, i128::MIN / 2),
+        (0, i128::MAX, i128::MAX / 2),
+    ];
+    for (a, b, expected) in cases {
+        let mut sv = soroban_sdk::Vec::new(&env);
+        sv.push_back(a);
+        sv.push_back(b);
+        assert_eq!(compute_median(&sv), expected, "pair ({a}, {b})");
+    }
 }

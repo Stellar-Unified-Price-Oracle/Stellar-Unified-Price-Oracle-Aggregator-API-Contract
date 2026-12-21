@@ -1,0 +1,28 @@
+# Example configuration for scripts/alert_engine.py (#1020)
+# Copy to alert_engine_config.toml and fill in your contract ID and webhook URLs.
+
+rpc_url = "https://soroban-testnet.stellar.org"
+contract_id = "CA...REPLACE_WITH_DEPLOYED_CONTRACT_ID"
+poll_interval_secs = 15
+
+[rules]
+staleness_threshold_secs = 300
+disagreement_threshold_bps = 500
+source_silence_threshold_secs = 600
+cooldown_secs = 300
+min_sources_for_disagreement = 2
+
+[[sinks]]
+kind = "webhook"
+name = "ops-webhook"
+url = "https://example.com/oracle-alerts"
+
+[[sinks]]
+kind = "slack"
+name = "ops-slack"
+url = "https://hooks.slack.com/services/REPLACE/ME/HERE"
+
+[[sinks]]
+kind = "discord"
+name = "ops-discord"
+url = "https://discord.com/api/webhooks/REPLACE/ME"
