@@ -30,10 +30,9 @@ fixtures = []
 wasm-artifact-tests = []
 
 [dependencies]
-soroban-sdk = { version = "=26.0.1" }
+soroban-sdk = { workspace = true }
 
 [dev-dependencies]
-soroban-sdk = { version = "=26.0.1", features = ["testutils"] }
-proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
-ed25519-dalek = { version = "=2.2.0", features = ["rand_core"] }
-
+soroban-sdk = { workspace = true, features = ["testutils"] }
+proptest = { workspace = true }
+ed25519-dalek = { workspace = true, features = ["rand_core"] }
