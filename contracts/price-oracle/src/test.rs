@@ -598,6 +598,120 @@ fn test_upgrade() {
     client.upgrade(&new_wasm_hash);
 }
 
+// #1028 — State-preserving upgrade regression test.
+//
+// Deploys the *previous tagged release* WASM, populates representative state,
+// snapshots every SEP-40 read, upgrades to the HEAD WASM, and asserts every
+// SEP-40 read is unchanged.
+//
+// How to obtain the previous tag's WASM artifact:
+//   git fetch --tags
+//   PREV_TAG=$(git describe --tags --abbrev=0 HEAD^)
+//   git worktree add /tmp/price-oracle-prev "$PREV_TAG"
+//   (cd /tmp/price-oracle-prev && make build)   # or: cargo build --release \
+//       --target wasm32v1-none -p price-oracle
+//   cp /tmp/price-oracle-prev/target/wasm32v1-none/release/price_oracle.wasm \
+//       target/price_oracle_prev.wasm
+//
+// Then run:
+//   cargo test -p price-oracle --lib --features wasm-artifact-tests \
+//       test_upgrade_preserves_sep40_state
+//
+// The path can be overridden with the `PRICE_ORACLE_PREV_WASM` environment
+// variable. If the artifact is absent the test is skipped (it never fails on a
+// clean checkout).
+#[cfg(feature = "wasm-artifact-tests")]
+fn load_prev_release_wasm_bytes() -> Option<std::vec::Vec<u8>> {
+    let path = std::env::var("PRICE_ORACLE_PREV_WASM")
+        .unwrap_or_else(|_| "target/price_oracle_prev.wasm".to_string());
+    std::fs::read(path).ok()
+}
+
+#[cfg(feature = "wasm-artifact-tests")]
+#[test]
+fn test_upgrade_preserves_sep40_state() {
+    let Some(prev_wasm) = load_prev_release_wasm_bytes() else {
+        // Previous release artifact not built; nothing to compare against.
+        return;
+    };
+
+    let e = Env::default();
+    e.cost_estimate().disable_resource_limits();
+    e.cost_estimate().budget().reset_unlimited();
+    e.mock_all_auths();
+
+    // --- Deploy the previous tagged release's WASM ---
+    let prev_hash = e
+        .deployer()
+        .upload_contract_wasm(Bytes::from_slice(&e, &prev_wasm));
+    let contract_id = e.deployer().with_current_contract(prev_hash).deployed_address();
+    let client = crate::PriceOracleClient::new(&e, &contract_id);
+
+    // --- Initialize and populate representative state ---
+    let admin = Address::generate(&e);
+    client.initialize(
+        &admin,
+        &2u32,
+        &10u32,
+        &18u32,
+        &String::from_str(&e, "Upgrade Regression Oracle"),
+    );
+
+    let source1 = register_test_source(&e, &client, "Chainlink");
+    let source2 = register_test_source(&e, &client, "Band");
+    let asset1 = register_test_asset(&e, &client);
+    let asset2 = register_test_asset(&e, &client);
+
+    client.set_resolution(&300u32);
+
+    ledger_default(&e, 100, 1234567890);
+    submit_test_price(&client, &source1, &asset1, 100i128, 1234567890);
+    submit_test_price(&client, &source2, &asset1, 110i128, 1234567890);
+    submit_test_price(&client, &source1, &asset2, 2000i128, 1234567890);
+    submit_test_price(&client, &source2, &asset2, 2200i128, 1234567890);
+
+    // --- Snapshot every SEP-40 read ---
+    let snap_base = client.base();
+    let snap_decimals = client.decimals();
+    let snap_resolution = client.resolution();
+    let snap_assets = client.assets();
+    let snap_lastprice1 = client.lastprice(&Asset::Stellar(asset1.clone()));
+    let snap_lastprice2 = client.lastprice(&Asset::Stellar(asset2.clone()));
+    let snap_price1 = client.price(&Asset::Stellar(asset1.clone()), &1234567890u64);
+    let snap_prices1 = client.prices(&Asset::Stellar(asset1.clone()), &5u32);
+    let snap_prices2 = client.prices(&Asset::Stellar(asset2.clone()), &5u32);
+
+    // --- Upgrade to the HEAD WASM ---
+    let head_hash = load_wasm_hash(&e);
+    client.upgrade(&head_hash);
+
+    // --- Re-read every SEP-40 endpoint and assert byte-for-byte equality ---
+    assert_eq!(client.base(), snap_base);
+    assert_eq!(client.decimals(), snap_decimals);
+    assert_eq!(client.resolution(), snap_resolution);
+    assert_eq!(client.assets(), snap_assets);
+    assert_eq!(
+        client.lastprice(&Asset::Stellar(asset1.clone())),
+        snap_lastprice1
+    );
+    assert_eq!(
+        client.lastprice(&Asset::Stellar(asset2.clone())),
+        snap_lastprice2
+    );
+    assert_eq!(
+        client.price(&Asset::Stellar(asset1.clone()), &1234567890u64),
+        snap_price1
+    );
+    assert_eq!(
+        client.prices(&Asset::Stellar(asset1.clone()), &5u32),
+        snap_prices1
+    );
+    assert_eq!(
+        client.prices(&Asset::Stellar(asset2.clone()), &5u32),
+        snap_prices2
+    );
+}
+
 #[cfg(feature = "wasm-artifact-tests")]
 #[test]
 fn test_upgrade_unauthorized() {

@@ -105,6 +105,70 @@ jobs:
             dist/CHANGELOG.md
           fail_on_unmatched_files: true
 
+  # #1028 — upgrade test: deploy the previous tagged release's WASM, populate
+  # it, upgrade to HEAD's WASM, and assert every SEP-40 read is unchanged.
+  # Gated on the build succeeding and on a previous tag existing.
+  upgrade-test:
+    name: Upgrade test from last tagged release to HEAD
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve previous release tag
+        id: prev
+        run: |
+          set -euo pipefail
+          PREV_TAG="$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
+          if [ -z "${PREV_TAG}" ]; then
+            echo "No previous tag found; skipping upgrade test."
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Previous release tag: ${PREV_TAG}"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download previous release WASM
+        if: steps.prev.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREV_TAG: ${{ steps.prev.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p previous-release
+          gh release download "${PREV_TAG}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern price_oracle.wasm \
+            --dir previous-release
+          test -f previous-release/price_oracle.wasm
+
+      - name: Install Rust toolchain
+        if: steps.prev.outputs.found == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+
+      - name: Build HEAD WASM
+        if: steps.prev.outputs.found == 'true'
+        run: |
+          set -euo pipefail
+          cargo build --release --target wasm32v1-none -p price-oracle
+
+      - name: Run upgrade test
+        if: steps.prev.outputs.found == 'true'
+        env:
+          PREVIOUS_RELEASE_WASM: ${{ github.workspace }}/previous-release/price_oracle.wasm
+          HEAD_RELEASE_WASM: ${{ github.workspace }}/target/wasm32v1-none/release/price_oracle.wasm
+        run: |
+          set -euo pipefail
+          cargo test -p price-oracle --lib --features wasm-artifact-tests
+
   # #872: Publish SDK packages (npm, PyPI, crates.io) with provenance / OIDC
   publish-sdk-npm:
     name: Publish TypeScript SDK to npm

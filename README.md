@@ -1,9 +1,11 @@
 # Stellar Unified Price Oracle
 
 [![CI](https://github.com/Stellar-Unified-Price-Oracle/Stellar-Unified-Price-Oracle-Aggregator-API-Contract/actions/workflows/ci.yml/badge.svg)](https://github.com/Stellar-Unified-Price-Oracle/Stellar-Unified-Price-Oracle-Aggregator-API-Contract/actions/workflows/ci.yml)
+[![Size gate](https://github.com/Stellar-Unified-Price-Oracle/Stellar-Unified-Price-Oracle-Aggregator-API-Contract/actions/workflows/size-gate.yml/badge.svg)](https://github.com/Stellar-Unified-Price-Oracle/Stellar-Unified-Price-Oracle-Aggregator-API-Contract/actions/workflows/size-gate.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![SEP-40](https://img.shields.io/badge/interface-SEP--40-informational)](docs/sep40-conformance.md)
 [![Status](https://img.shields.io/badge/status-testnet%20only-orange)](docs/deployment.md)
+[![Testnet contract](https://img.shields.io/badge/testnet%20contract-TBD-lightgrey)](docs/deployment.md)
 
 **One trustworthy price for Stellar DeFi.** A Soroban contract that collects
 prices from multiple permissioned sources, aggregates them by **median**, and
@@ -59,6 +61,27 @@ governance change), module structure, storage layout and event catalogue.
 
 Contract IDs are recorded per release in [docs/deployment.md](docs/deployment.md)
 and [docs/interface-versioning.md](docs/interface-versioning.md).
+
+## Project status
+
+**Testnet only — not yet mainnet-ready.** The contract is deployed to testnet
+only (see [docs/deployment.md](docs/deployment.md) for the current contract ID);
+mainnet and futurenet deployments are pending. Do not point production funds or
+mainnet consumer contracts at this code yet.
+
+Remaining blockers before a mainnet release:
+
+- **Independent security audit** — not yet completed; see
+  [docs/security-audit-checklist.md](docs/security-audit-checklist.md).
+- **Release evidence gate** — the release checklist and evidence bundle
+  (build reproducibility, test and gate results, deployment record) are not yet
+  enforced for a mainnet cut.
+- **Upgrade test coverage** — admin-gated upgrade paths need broader
+  end-to-end coverage before mainnet.
+- **Testnet soak** — sustained operation with real sources and monitoring on
+  testnet.
+
+Track progress in the [open issues](https://github.com/Stellar-Unified-Price-Oracle/Stellar-Unified-Price-Oracle-Aggregator-API-Contract/issues).
 
 ## I want to…
 
