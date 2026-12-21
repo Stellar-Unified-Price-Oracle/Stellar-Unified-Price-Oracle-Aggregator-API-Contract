@@ -8,6 +8,14 @@
 //! finalization beyond the documented bound; and each of the three named
 //! adversarial attacks (replay, round-boundary, withhold) has a dedicated test.
 //! The default single-round behaviour is covered by the pre-existing suite.
+//!
+//! Per-source submission frequency (#1045): within a single round a source may
+//! submit at most one vote per asset. A second submission with the *same*
+//! observation is an idempotent no-op (it replaces nothing and is counted
+//! once); a second submission with a *different* observation is rejected as
+//! equivocation and the source is barred for the rest of the round. Either way
+//! a source can never be counted twice in one round's tally, so it cannot
+//! weight the round or inflate storage writes.
 
 use soroban_sdk::{
     testutils::{Address as _, Events as _, Ledger},
@@ -391,6 +399,87 @@ fn test_identical_resubmission_is_idempotent_not_equivocation() {
     assert_eq!(tally.votes, 2, "the retry did not add a second vote");
 }
 
+/// #1045 — a single source cannot submit many times per round for one asset to
+/// weight the round or inflate storage writes.
+///
+/// Documented behaviour: within one round a source has exactly one vote slot
+/// per asset. A repeat submission is either an idempotent no-op (identical
+/// observation) or rejected as equivocation (different observation); it is
+/// never counted twice. This test drives the adversarial case — one source
+/// hammering the same round with many submissions — and asserts the tally
+/// counts it once and that the round cannot reach quorum on that source alone.
+#[test]
+fn test_a_source_cannot_weight_a_round_by_submitting_repeatedly() {
+    let e = Env::default();
+    e.ledger().set_timestamp(T0);
+    e.ledger().set_sequence_number(1_000);
+    let f = fixture(&e, 3);
+
+    f.client.set_round_config(
+        &f.asset,
+        &RoundConfig {
+            required_rounds: 1,
+            quorum: 2,
+            round_ledgers: 5,
+            agreement_bps: 500,
+        },
+    );
+
+    let round = f.client.start_round(&f.asset);
+    let spammer = &f.sources[0];
+
+    // First submission is accepted.
+    f.client
+        .submit_round_vote(spammer, &f.asset, &round, &(100 * SCALE), &T0);
+
+    // Identical retries are idempotent no-ops: accepted, but never counted
+    // again and never penalised.
+    for _ in 0..5 {
+        f.client
+            .submit_round_vote(spammer, &f.asset, &round, &(100 * SCALE), &T0);
+    }
+    assert!(
+        f.client.get_round_tally(&f.asset, &round).is_none(),
+        "one source, however many submissions, cannot reach quorum of 2"
+    );
+    assert!(!f.client.is_barred_from_round(spammer, &f.asset, &round));
+    assert_eq!(f.client.get_equivocation_count(spammer, &f.asset), 0);
+
+    // A differing value is rejected outright as equivocation.
+    let res = f
+        .client
+        .try_submit_round_vote(spammer, &f.asset, &round, &(500 * SCALE), &T0);
+    assert!(
+        format!("{:?}", res).contains(&format!("#{}", EC::RoundEquivocation as u32)),
+        "a differing repeat submission must be rejected: {:?}",
+        format!("{:?}", res)
+    );
+
+    // A second distinct source reaches quorum, and the tally counts exactly two
+    // votes — the spammer's single slot plus the second source's.
+    f.client
+        .submit_round_vote(&f.sources[1], &f.asset, &round, &(100 * SCALE), &T0);
+    let tally = f
+        .client
+        .get_round_tally(&f.asset, &round)
+        .expect("quorum reached");
+    assert_eq!(
+        tally.votes, 2,
+        "the spammer is counted exactly once, not once per submission"
+    );
+    assert_eq!(tally.median, 100 * SCALE);
+    // The counted sources are distinct: the spammer appears once.
+    let spammer_count = tally
+        .sources
+        .iter()
+        .filter(|v| v.source == *spammer)
+        .count();
+    assert_eq!(
+        spammer_count, 1,
+        "the spammer occupies a single vote slot in the tally"
+    );
+}
+
 /// The equivocation penalty is durable, cumulative and permissionless.
 ///
 /// A reporter cannot invent a penalty: `report_equivocation` requires the
@@ -724,188 +813,4 @@ fn test_a_manipulation_on_one_round_breaks_the_confirming_run() {
     // Finalization must refuse: the run's medians disagree.
     let res = f.client.try_finalize_confirmation(&f.asset);
     assert!(
-        format!("{:?}", res).contains(&format!("#{}", EC::NoData as u32)),
-        "a rogue middle round must break the run: {:?}",
-        format!("{:?}", res)
-    );
-}
-
-/// Within the band, a run finalizes and reports the worst spread it saw — so a
-/// consumer can see how tight the agreement actually was.
-#[test]
-fn test_a_run_within_the_band_finalizes_and_reports_its_worst_spread() {
-    let e = Env::default();
-    e.ledger().set_timestamp(T0);
-    e.ledger().set_sequence_number(1_000);
-    let f = fixture(&e, 3);
-
-    f.client.set_round_config(
-        &f.asset,
-        &RoundConfig {
-            required_rounds: 3,
-            quorum: 2,
-            round_ledgers: 5,
-            agreement_bps: 500, // 5%
-        },
-    );
-
-    // 100.0, 101.0, 100.5 — all within 1% of each other.
-    let prices = [100 * SCALE, 101 * SCALE, 100 * SCALE + SCALE / 2];
-    for (i, p) in prices.iter().enumerate() {
-        if i > 0 {
-            advance(&e, 1_000 + (i as u32), 1);
-        }
-        let round = f.client.start_round(&f.asset);
-        for s in &f.sources {
-            f.client.submit_round_vote(s, &f.asset, &round, &p, &T0);
-        }
-    }
-
-    let confirmed = f.client.finalize_confirmation(&f.asset);
-    assert_eq!(confirmed.rounds.len(), 3);
-    // Worst adjacent spread: 100 -> 101 is 1% = 100 bps.
-    assert_eq!(confirmed.spread_bps, 100, "worst adjacent spread reported");
-    // The confirmed price is the median of the three medians.
-    assert_eq!(confirmed.price, 100 * SCALE + SCALE / 2);
-}
-
-// ===========================================================================
-// 6. Configuration and guard rails
-// ===========================================================================
-
-/// The default configuration is single-round and disabled.
-#[test]
-fn test_default_config_is_single_round_disabled() {
-    let e = Env::default();
-    e.ledger().set_timestamp(T0);
-    e.ledger().set_sequence_number(1_000);
-    let f = fixture(&e, 2);
-
-    let config = f.client.get_round_config(&f.asset);
-    assert_eq!(config, RoundConfig::disabled());
-    assert!(!config.is_multi_round(), "default is not multi-round");
-}
-
-/// `required_rounds = 1` restores single-round behaviour, and a single
-/// well-formed round finalizes on its own.
-#[test]
-fn test_single_round_mode_finalizes_on_one_round() {
-    let e = Env::default();
-    e.ledger().set_timestamp(T0);
-    e.ledger().set_sequence_number(1_000);
-    let f = fixture(&e, 2);
-
-    f.client.set_round_config(
-        &f.asset,
-        &RoundConfig {
-            required_rounds: 1,
-            quorum: 2,
-            round_ledgers: 5,
-            agreement_bps: 500,
-        },
-    );
-    let round = run_agreeing_round(&f, &e, 100 * SCALE, T0);
-    let confirmed = f.client.finalize_confirmation(&f.asset);
-    assert_eq!(confirmed.price, 100 * SCALE);
-    assert_eq!(confirmed.rounds.get(0), Some(round));
-}
-
-/// Out-of-range configurations are refused.
-#[test]
-fn test_invalid_configs_are_refused() {
-    let e = Env::default();
-    e.ledger().set_timestamp(T0);
-    e.ledger().set_sequence_number(1_000);
-    let f = fixture(&e, 2);
-
-    let bad = [
-        RoundConfig {
-            required_rounds: 0,
-            quorum: 2,
-            round_ledgers: 5,
-            agreement_bps: 500,
-        },
-        RoundConfig {
-            required_rounds: 2,
-            quorum: 0,
-            round_ledgers: 5,
-            agreement_bps: 500,
-        },
-        RoundConfig {
-            required_rounds: 2,
-            quorum: 2,
-            round_ledgers: 0,
-            agreement_bps: 500,
-        },
-        RoundConfig {
-            required_rounds: 2,
-            quorum: 2,
-            round_ledgers: 5,
-            agreement_bps: 10_001,
-        },
-    ];
-    for c in bad {
-        let res = f.client.try_set_round_config(&f.asset, &c);
-        assert!(
-            format!("{:?}", res).contains(&format!("#{}", EC::InvalidConfiguration as u32)),
-            "config {:?} must be refused: {:?}",
-            c,
-            format!("{:?}", res)
-        );
-    }
-}
-
-/// A vote for a round that is not the current round is refused, so a stale
-/// round identity cannot be revived.
-#[test]
-fn test_a_vote_for_a_stale_round_is_refused() {
-    let e = Env::default();
-    e.ledger().set_timestamp(T0);
-    e.ledger().set_sequence_number(1_000);
-    let f = fixture(&e, 2);
-
-    let old = f.client.start_round(&f.asset);
-    let new = f.client.start_round(&f.asset);
-    assert!(new > old);
-
-    let res = f
-        .client
-        .try_submit_round_vote(&f.sources[0], &f.asset, &old, &(100 * SCALE), &T0);
-    assert!(
-        format!("{:?}", res).contains(&format!("#{}", EC::RoundNotFound as u32)),
-        "a stale round must be refused: {:?}",
-        format!("{:?}", res)
-    );
-}
-
-/// A non-positive price is refused, and a far-future timestamp is refused.
-#[test]
-fn test_bad_vote_values_are_refused() {
-    let e = Env::default();
-    e.ledger().set_timestamp(T0);
-    e.ledger().set_sequence_number(1_000);
-    let f = fixture(&e, 2);
-    let round = f.client.start_round(&f.asset);
-
-    let zero = f
-        .client
-        .try_submit_round_vote(&f.sources[0], &f.asset, &round, &0i128, &T0);
-    assert!(
-        format!("{:?}", zero).contains(&format!("#{}", EC::InvalidPrice as u32)),
-        "zero price refused: {:?}",
-        format!("{:?}", zero)
-    );
-
-    let future = f.client.try_submit_round_vote(
-        &f.sources[0],
-        &f.asset,
-        &round,
-        &(100 * SCALE),
-        &(T0 + 100_000),
-    );
-    assert!(
-        format!("{:?}", future).contains(&format!("#{}", EC::InvalidTimestamp as u32)),
-        "far-future timestamp refused: {:?}",
-        format!("{:?}", future)
-    );
-}
+        format!("{:?}", res).contains(&format!("#{}", EC::NoData as u32

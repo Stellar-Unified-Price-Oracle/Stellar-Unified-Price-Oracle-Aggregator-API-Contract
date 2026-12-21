@@ -15,6 +15,11 @@ three other layers, each of which catches what the others cannot:
 | Model-based state machine (#513) | [state-machine-model.md](state-machine-model.md) | interactions across *sequences* of public calls |
 | Coverage-guided fuzzing (#514) | [fuzzing.md](fuzzing.md) | deep, structurally-unexpected inputs |
 
+The stateful fuzz target `fuzz_submit_sequences` (#1044) drives the contract through
+testutils with a committed seed corpus (sources × assets × ledger time jumps) and
+asserts the S1–S6 and L1 invariants above after every step. It is wired into
+`make fuzz-gate` and runs in fuzz CI.
+
 A new invariant should normally be entered into this catalogue **and** the
 attack-regression corpus.
 
@@ -33,6 +38,7 @@ one-at-a-time delta debugging.
 | S1 | Safety | On-chain source registry equals admitted-minus-removed set, no duplicates | No removed source can influence aggregates | sources.rs | `INV_REGISTRY` | Checked |
 | S2 | Safety | Asset registry equals the set of successful registrations | Prices exist only for known assets | assets.rs | `INV_ASSETS` | Checked |
 | S3 | Safety | An unregistered or removed source cannot submit | Permissioned feed | prices.rs | `INV_REJECT_UNREGISTERED` | Checked |
+| S3a | Safety | A source's repeated submissions for one asset in the same round replace its prior entry; it is never counted twice towards quorum or the median | A single source cannot weight a round or inflate storage writes (#1045) | prices.rs | `INV_SINGLE_SUBMISSION_PER_ROUND` | Checked |
 | S4 | Safety | A non-override aggregate lies within [min, max] of accepted submissions | Median derivable from source set | storage.rs | `INV_AGG_BOUNDED` | Checked |
 | S5 | Safety | Aggregate timestamp never decreases | A price never becomes less final | prices.rs | `INV_AGG_MONOTONIC` | Checked |
 | S6 | Safety | A non-override aggregate has `num_sources >= min_sources` | Quorum never satisfied without quorum | prices.rs | `INV_QUORUM` | Checked |
@@ -56,4 +62,6 @@ counts towards quorum; the model was fixed accordingly.
 
 ## Coverage (12 seeds × 45 steps)
 
-S1 540 · S2 540 · S3 91 · S4 651 · S5 651 · S6 651 · L1 22. Gaps tracked: A1–A3 above.
+S1 540 · S2 540 · S3 91 · S3a 0 (exercised by `fuzz_submit_sequences` and the
+per-source-per-round test in `prices.rs`) · S4 651 · S5 651 · S6 651 · L1 22.
+Gaps tracked: A1–A3 above.

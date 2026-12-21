@@ -2,7 +2,10 @@
 
 use soroban_sdk::{testutils::Address as _, Address, Env};
 
-use crate::{test_helpers::setup_contract, PriceOracleContractClient};
+use crate::{
+    test_helpers::setup_contract, Error, PriceOracleContractClient, MAX_HISTORY_LENGTH,
+    MAX_SOURCES, MAX_DECIMALS,
+};
 
 fn setup_config_case<'a>(e: &'a Env) -> (PriceOracleContractClient<'a>, Address) {
     let (client, admin) = setup_contract(e);
@@ -328,4 +331,284 @@ fn boundary_test_decimals_at_limit() {
         client.set_decimals(&19u32);
     }));
     assert!(result2.is_err());
+}
+
+#[test]
+fn initialize_rejects_decimals_above_max() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let (client, admin) = setup_config_case(&e);
+
+    let err = client
+        .try_initialize(
+            &admin,
+            &(MAX_DECIMALS + 1),
+            &1u32,
+            &1u32,
+            &60u64,
+            &300u64,
+            &3600u64,
+        )
+        .err()
+        .expect("initialize must reject decimals above MAX_DECIMALS");
+    assert_eq!(err, Some(Error::InvalidDecimals));
+}
+
+#[test]
+fn initialize_accepts_decimals_boundaries() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let (client, admin) = setup_config_case(&e);
+
+    // 0 decimals is valid
+    let res = client.try_initialize(
+        &admin,
+        &0u32,
+        &1u32,
+        &1u32,
+        &60u64,
+        &300u64,
+        &3600u64,
+    );
+    assert!(res.is_ok());
+
+    // MAX_DECIMALS is valid
+    let e2 = Env::default();
+    e2.mock_all_auths();
+    let (client2, admin2) = setup_config_case(&e2);
+    let res2 = client2.try_initialize(
+        &admin2,
+        &MAX_DECIMALS,
+        &1u32,
+        &1u32,
+        &60u64,
+        &300u64,
+        &3600u64,
+    );
+    assert!(res2.is_ok());
+}
+
+#[test]
+fn initialize_rejects_min_sources_zero() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let (client, admin) = setup_config_case(&e);
+
+    let err = client
+        .try_initialize(
+            &admin,
+            &8u32,
+            &0u32,
+            &1u32,
+            &60u64,
+            &300u64,
+            &3600u64,
+        )
+        .err()
+        .expect("initialize must reject min_sources_required = 0");
+    assert_eq!(err, Some(Error::InvalidMinSources));
+}
+
+#[test]
+fn initialize_rejects_min_sources_above_max_sources() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let (client, admin) = setup_config_case(&e);
+
+    let err = client
+        .try_initialize(
+            &admin,
+            &8u32,
+            &(MAX_SOURCES + 1),
+            &1u32,
+            &60u64,
+            &300u64,
+            &3600u64,
+        )
+        .err()
+        .expect("initialize must reject min_sources_required above MAX_SOURCES");
+    assert_eq!(err, Some(Error::InvalidMinSources));
+}
+
+#[test]
+fn initialize_accepts_min_sources_boundaries() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let (client, admin) = setup_config_case(&e);
+
+    // 1 is valid
+    let res = client.try_initialize(
+        &admin,
+        &8u32,
+        &1u32,
+        &1u32,
+        &60u64,
+        &300u64,
+        &3600u64,
+    );
+    assert!(res.is_ok());
+
+    // MAX_SOURCES is valid
+    let e2 = Env::default();
+    e2.mock_all_auths();
+    let (client2, admin2) = setup_config_case(&e2);
+    let res2 = client2.try_initialize(
+        &admin2,
+        &8u32,
+        &MAX_SOURCES,
+        &1u32,
+        &60u64,
+        &300u64,
+        &3600u64,
+    );
+    assert!(res2.is_ok());
+}
+
+#[test]
+fn initialize_rejects_max_history_zero() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let (client, admin) = setup_config_case(&e);
+
+    let err = client
+        .try_initialize(
+            &admin,
+            &8u32,
+            &1u32,
+            &0u32,
+            &60u64,
+            &300u64,
+            &3600u64,
+        )
+        .err()
+        .expect("initialize must reject max_history_length = 0");
+    assert_eq!(err, Some(Error::InvalidMaxHistory));
+}
+
+#[test]
+fn initialize_rejects_max_history_above_cap() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let (client, admin) = setup_config_case(&e);
+
+    let err = client
+        .try_initialize(
+            &admin,
+            &8u32,
+            &1u32,
+            &(MAX_HISTORY_LENGTH + 1),
+            &60u64,
+            &300u64,
+            &3600u64,
+        )
+        .err()
+        .expect("initialize must reject max_history_length above cap");
+    assert_eq!(err, Some(Error::InvalidMaxHistory));
+}
+
+#[test]
+fn initialize_accepts_max_history_boundaries() {
+    let e = Env::default();
+    e.mock_all_auths();
+    let (client, admin) = setup_config_case(&e);
+
+    // 1 is valid
+    let res = client.try_initialize(
+        &admin,
+        &8u32,
+        &1u32,
+        &1u32,
+        &60u64,
+        &300u64,
+        &3600u64,
+    );
+    assert!(res.is_ok());
+
+    // MAX_HISTORY_LENGTH is valid
+    let e2 = Env::default();
+    e2.mock_all_auths();
+    let (client2, admin2) = setup_config_case(&e2);
+    let res2 = client2.try_initialize(
+        &admin2,
+        &8u32,
+        &1u32,
+        &MAX_HISTORY_LENGTH,
+        &60u64,
+        &300u64,
+        &3600u64,
+    );
+    assert!(res2.is_ok());
+}
+
+#[test]
+fn setter_rejects_decimals_above_max_with_typed_error() {
+    let e = Env::default();
+    let (client, _admin) = setup_config_case(&e);
+
+    let err = client
+        .try_set_decimals(&(MAX_DECIMALS + 1))
+        .err()
+        .expect("set_decimals must reject decimals above MAX_DECIMALS");
+    assert_eq!(err, Some(Error::InvalidDecimals));
+}
+
+#[test]
+fn setter_rejects_min_sources_zero_with_typed_error() {
+    let e = Env::default();
+    let (client, _admin) = setup_config_case(&e);
+
+    let err = client
+        .try_set_min_sources_required(&0u32)
+        .err()
+        .expect("set_min_sources_required must reject 0");
+    assert_eq!(err, Some(Error::InvalidMinSources));
+}
+
+#[test]
+fn setter_rejects_min_sources_above_max_sources_with_typed_error() {
+    let e = Env::default();
+    let (client, _admin) = setup_config_case(&e);
+
+    let err = client
+        .try_set_min_sources_required(&(MAX_SOURCES + 1))
+        .err()
+        .expect("set_min_sources_required must reject values above MAX_SOURCES");
+    assert_eq!(err, Some(Error::InvalidMinSources));
+}
+
+#[test]
+fn setter_rejects_max_history_zero_with_typed_error() {
+    let e = Env::default();
+    let (client, _admin) = setup_config_case(&e);
+
+    let err = client
+        .try_set_max_history(&0u32)
+        .err()
+        .expect("set_max_history must reject 0");
+    assert_eq!(err, Some(Error::InvalidMaxHistory));
+}
+
+#[test]
+fn setter_rejects_max_history_above_cap_with_typed_error() {
+    let e = Env::default();
+    let (client, _admin) = setup_config_case(&e);
+
+    let err = client
+        .try_set_max_history(&(MAX_HISTORY_LENGTH + 1))
+        .err()
+        .expect("set_max_history must reject values above cap");
+    assert_eq!(err, Some(Error::InvalidMaxHistory));
+}
+
+#[test]
+fn setters_accept_boundary_values() {
+    let e = Env::default();
+    let (client, _admin) = setup_config_case(&e);
+
+    assert!(client.try_set_decimals(&0u32).is_ok());
+    assert!(client.try_set_decimals(&MAX_DECIMALS).is_ok());
+    assert!(client.try_set_min_sources_required(&1u32).is_ok());
+    assert!(client.try_set_min_sources_required(&MAX_SOURCES).is_ok());
+    assert!(client.try_set_max_history(&1u32).is_ok());
+    assert!(client.try_set_max_history(&MAX_HISTORY_LENGTH).is_ok());
 }

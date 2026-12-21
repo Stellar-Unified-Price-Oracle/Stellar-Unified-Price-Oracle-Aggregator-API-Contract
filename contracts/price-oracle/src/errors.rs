@@ -27,6 +27,7 @@ use soroban_sdk::contracterror;
 /// | 156–157 | #484 bound tiers / #485 deferral |
 /// | 159–175 | Storage tiers, auto-renewal, consensus rounds, derived feeds (#246,#289,#397,#478) |
 /// | 180–184 | #486 price corrections (renumbered off the 159–162 collision, see below) |
+/// | 227–229 | #1042 initialize parameter bounds (decimals, min sources, history length) |
 #[contracterror]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ErrorCode {
@@ -503,4 +504,13 @@ pub enum ErrorCode {
     EmergencyRatificationExpired = 225,
     /// An input argument is malformed or out of range.
     InvalidInput = 226,
+
+    // ── 227–229: #1042 initialize parameter bounds ────────────────────────────
+    /// `decimals` is above `MAX_DECIMALS` (18), which would overflow `10^decimals`
+    /// scaling maths (#1042).
+    InvalidDecimals = 227,
+    /// `min_sources_required` is `0` or above `MAX_SOURCES` (#1042).
+    InvalidMinSources = 228,
+    /// `max_history_length` is `0` or above `MAX_HISTORY_LENGTH` (#1042).
+    InvalidMaxHistoryLength = 229,
 }
