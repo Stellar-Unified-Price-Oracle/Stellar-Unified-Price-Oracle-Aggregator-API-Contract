@@ -10,6 +10,7 @@ A Soroban (Stellar smart contract) **price oracle aggregator** that collects pri
 - **SDK:** soroban-sdk v26
 - **Testing:** `#[cfg(test)]` with `soroban-sdk/testutils`
 - **Entrypoint:** `contracts/price-oracle/src/lib.rs`
+- **Initialisation:** `__constructor` (Protocol 22+) — deploy and init are atomic; there is no post-deploy `initialize` call
 
 ## Repository Structure
 
@@ -99,7 +100,7 @@ Before marking any task complete, run the full verification suite:
 # 1. Build the contract
 cargo build -p price-oracle --target wasm32v1-none --release
 
-# 2. Run all tests
+# 2. Run all tests (includes the constructor / no-init-after-deploy test)
 cargo test -p price-oracle --lib
 
 # 3. Check for lint/style issues
@@ -137,3 +138,42 @@ the corpus.
 - Storage uses `env.storage().persistent()` and `env.storage().temporary()`
 - Admin functions require `admin.require_auth()`
 - Source submit functions require `source.require_auth()`
+- Contract state is set up in `__constructor`, never by a separate `initialize`
+  call — see "Deploying the contract" below
+
+## Deploying the Contract
+
+The contract is initialised atomically at deploy time via `__constructor`
+(Protocol 22+). There is no public `initialize` endpoint to call afterwards, so
+an attacker cannot front-run initialisation between deploy and setup.
+
+Operators **must** pass the constructor arguments when deploying; the contract
+is unusable (no admin, no sources) until it is deployed with them:
+
+```bash
+# Build the WASM first
+cargo build -p price-oracle --target wasm32v1-none --release
+
+# Deploy + initialise in one atomic transaction.
+# The constructor takes the admin address (and any other init arguments
+# declared on `PriceOracle::__constructor` in contracts/price-oracle/src/lib.rs).
+stellar contract deploy \
+  --wasm target/wasm32v1-none/release/price_oracle.wasm \
+  --source <deployer-identity> \
+  --network <network> \
+  -- \
+  --admin <admin-address>
+```
+
+Notes for operators:
+
+- Do **not** deploy the WASM and then call an `initialize` function — that flow
+  no longer exists and would leave the contract uninitialised.
+- The deployer identity only pays fees and uploads the WASM; the admin address
+  passed to the constructor is the one that gains admin rights (and must
+  authorise admin actions later).
+- If you are migrating a contract deployed before the constructor change, follow
+  the migration notes in `docs/` rather than calling the constructor on an
+  existing instance (constructors only run at deploy time).
+- Verify the deployment by reading back the admin (e.g. via the contract's
+  admin getter) and confirming it matches the address you passed.

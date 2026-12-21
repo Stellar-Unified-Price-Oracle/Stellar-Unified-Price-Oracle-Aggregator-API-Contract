@@ -12,9 +12,8 @@ use crate::{Asset, AssetMetadataUpdate, PriceData, PriceEntry};
 fn test_initialize() {
     let e = Env::default();
     let admin = Address::generate(&e);
-    let client = create_contract(&e);
-
-    client.initialize(
+    let client = create_contract_with_args(
+        &e,
         &admin,
         &2u32,
         &10u32,
@@ -36,9 +35,14 @@ fn test_initialize() {
 fn test_initialize_defaults() {
     let e = Env::default();
     let admin = Address::generate(&e);
-    let client = create_contract(&e);
-
-    client.initialize(&admin, &0u32, &0u32, &6u32, &String::from_str(&e, "Test"));
+    let client = create_contract_with_args(
+        &e,
+        &admin,
+        &0u32,
+        &0u32,
+        &6u32,
+        &String::from_str(&e, "Test"),
+    );
 
     assert_eq!(client.get_min_sources_required(), 1u32);
     assert_eq!(client.get_max_history_length(), 100u32);
@@ -50,10 +54,55 @@ fn test_initialize_defaults() {
 fn test_initialize_twice() {
     let e = Env::default();
     let admin = Address::generate(&e);
-    let client = create_contract(&e);
+    let client = create_contract_with_args(
+        &e,
+        &admin,
+        &2u32,
+        &10u32,
+        &18u32,
+        &String::from_str(&e, "Test"),
+    );
 
+    // The constructor already initialised the contract; a second initialisation
+    // through the legacy entry point must be rejected.
     client.initialize(&admin, &2u32, &10u32, &18u32, &String::from_str(&e, "Test"));
-    client.initialize(&admin, &2u32, &10u32, &18u32, &String::from_str(&e, "Test"));
+}
+
+// #1037 — Initialisation happens atomically in `__constructor`, so there is no
+// window between deploy and init for an attacker to claim the admin role.
+#[test]
+fn test_initialize_after_deploy_is_impossible() {
+    let e = Env::default();
+    let admin = Address::generate(&e);
+    let attacker = Address::generate(&e);
+    let client = create_contract_with_args(
+        &e,
+        &admin,
+        &2u32,
+        &10u32,
+        &18u32,
+        &String::from_str(&e, "Stellar Price Oracle Aggregator"),
+    );
+
+    // The deployer-supplied admin is already in place.
+    assert_eq!(client.get_admin_address(), admin);
+
+    // A front-runner attempting to initialise with their own address fails.
+    let result = client.try_initialize(
+        &attacker,
+        &2u32,
+        &10u32,
+        &18u32,
+        &String::from_str(&e, "Hijacked"),
+    );
+    assert!(result.is_err());
+
+    // State is untouched by the failed attempt.
+    assert_eq!(client.get_admin_address(), admin);
+    assert_eq!(
+        client.get_description(),
+        String::from_str(&e, "Stellar Price Oracle Aggregator")
+    );
 }
 
 #[test]
@@ -2170,8 +2219,14 @@ fn test_set_decimals_18_accepted() {
 fn test_initialize_decimals_above_18_rejected() {
     let e = Env::default();
     let admin = soroban_sdk::Address::generate(&e);
-    let client = create_contract(&e);
-    client.initialize(&admin, &1u32, &10u32, &19u32, &String::from_str(&e, "Test"));
+    let _client = create_contract_with_args(
+        &e,
+        &admin,
+        &1u32,
+        &10u32,
+        &19u32,
+        &String::from_str(&e, "Test"),
+    );
 }
 
 // --- override_price reason length validation ---
@@ -2707,8 +2762,8 @@ fn test_supports_interface_unknown() {
 fn test_get_contract_metadata() {
     let e = Env::default();
     let admin = Address::generate(&e);
-    let client = create_contract(&e);
-    client.initialize(
+    let client = create_contract_with_args(
+        &e,
         &admin,
         &2u32,
         &10u32,

@@ -48,19 +48,22 @@ MAX_HISTORY=$(ask "max_history_length" "100")
 DECIMALS=$(ask "decimals" "14")
 RESOLUTION=$(ask "resolution" "300")
 
-# ── 4. Deploy ─────────────────────────────────────────────────────────────
-info "Deploying contract to $NETWORK..."
+# ── 4. Deploy (constructor runs atomically with deployment) ──────────────
+# The contract's __constructor takes the admin and initialisation parameters,
+# so deployment and initialisation happen in a single atomic transaction.
+# There is no separate `initialize` call, which prevents front-running.
+info "Deploying and initializing contract on $NETWORK..."
 CONTRACT_ID=$(stellar contract deploy \
   --wasm "$WASM_PATH" \
   --source "$ADMIN_IDENTITY" \
-  --network "$NETWORK")
-info "Deployed: $CONTRACT_ID"
-
-info "Initializing..."
-stellar contract invoke --id "$CONTRACT_ID" --source "$ADMIN_IDENTITY" --network "$NETWORK" \
-  -- initialize --admin "$ADMIN_ADDRESS" \
-  --min_sources_required "$MIN_SOURCES" --max_history_length "$MAX_HISTORY" \
-  --decimals "$DECIMALS" --resolution "$RESOLUTION"
+  --network "$NETWORK" \
+  -- \
+  --admin "$ADMIN_ADDRESS" \
+  --min_sources_required "$MIN_SOURCES" \
+  --max_history_length "$MAX_HISTORY" \
+  --decimals "$DECIMALS" \
+  --resolution "$RESOLUTION")
+info "Deployed and initialized: $CONTRACT_ID"
 
 # ── 5. Source registration ───────────────────────────────────────────────
 REGISTER_SOURCE=$(ask "Register an initial price source now? (y/n)" "n")
