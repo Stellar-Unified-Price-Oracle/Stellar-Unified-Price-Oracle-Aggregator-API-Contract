@@ -3237,3 +3237,35 @@ pub struct QuorumPinnedEvent {
     /// The volatility estimate, in basis points, behind the bucket.
     pub volatility_bps: u32,
 }
+
+/// Emitted when an admin sets an emergency fallback price with mandatory expiry (#1013).
+///
+/// Topics: `asset`, `admin`
+#[contractevent]
+#[derive(Clone)]
+pub struct EmergencyFallbackSetEvent {
+    /// Asset contract address.
+    #[topic]
+    pub asset: Address,
+    /// Admin address setting the fallback.
+    #[topic]
+    pub admin: Address,
+    /// Emergency fallback price value.
+    pub price: i128,
+    /// Mandatory Unix expiry timestamp (seconds).
+    pub expires_at: u64,
+}
+
+/// Emitted when an admin clears an emergency fallback price (#1013).
+///
+/// Topics: `asset`, `admin`
+#[contractevent]
+#[derive(Clone)]
+pub struct EmergencyFallbackClearedEvent {
+    /// Asset contract address.
+    #[topic]
+    pub asset: Address,
+    /// Admin address clearing the fallback.
+    #[topic]
+    pub admin: Address,
+}

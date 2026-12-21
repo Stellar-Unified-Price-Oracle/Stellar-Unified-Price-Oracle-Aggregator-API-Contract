@@ -152,6 +152,67 @@ button.secondary {
   margin-top: 12px;
 }
 
+.chart-wrap {
+  margin-top: 14px;
+  background: rgba(3, 8, 14, 0.6);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  overflow-x: auto;
+}
+
+#priceChart {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 220px;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 10px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-swatch {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.breakdown-table-wrap {
+  margin-top: 12px;
+  overflow-x: auto;
+}
+
+.breakdown-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.breakdown-table th,
+.breakdown-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.breakdown-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
 @media (max-width: 820px) {
   .layout { grid-template-columns: 1fr; }
   .topbar, .row { display: block; }

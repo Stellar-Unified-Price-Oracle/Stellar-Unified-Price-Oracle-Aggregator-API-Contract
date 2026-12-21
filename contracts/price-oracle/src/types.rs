@@ -1103,6 +1103,8 @@ pub enum DataKey {
     AssetFreshnessSlo(Address),
     /// Consecutive healthy source submissions observed since a breaker trip (u32).
     BreakerSourceRecovery(Address),
+    /// Admin-configured emergency fallback price with mandatory expiry (#1013).
+    EmergencyFallback(Address),
 }
 
 /// A price submission from a single oracle source for a specific asset.
@@ -1469,6 +1471,40 @@ pub struct PriceData {
     pub timestamp: u64,
     /// Ledger sequence number when this data was last updated.
     pub last_updated: u32,
+}
+
+/// Admin-configured emergency fallback price with a mandatory expiry (#1013).
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct EmergencyFallbackPrice {
+    /// Asset contract address this fallback applies to.
+    pub asset: Address,
+    /// Fallback price value scaled by `10^decimals`.
+    pub price: i128,
+    /// Unix timestamp (seconds) when the fallback was set.
+    pub set_at: u64,
+    /// Mandatory Unix timestamp (seconds) after which this fallback expires.
+    pub expires_at: u64,
+    /// Admin address that configured the fallback.
+    pub set_by: Address,
+    /// Human-readable reason for activating the fallback.
+    pub reason: String,
+}
+
+/// Extended price data that explicitly flags emergency fallback prices (#1013).
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct PriceDataEx {
+    /// Price value scaled by `10^decimals`.
+    pub price: i128,
+    /// Unix timestamp (seconds) of the observation (or fallback activation).
+    pub timestamp: u64,
+    /// Ledger sequence number when this data was last updated.
+    pub last_updated: u32,
+    /// `true` when the returned price came from an emergency admin fallback.
+    pub is_fallback: bool,
+    /// Expiry timestamp (seconds) when `is_fallback` is `true`; `None` otherwise.
+    pub fallback_expires_at: Option<u64>,
 }
 
 /// Discriminant for operations that require timelock protection before execution.

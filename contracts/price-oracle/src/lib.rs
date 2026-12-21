@@ -54,6 +54,8 @@ mod constant_time;
 #[allow(dead_code, unused_imports)]
 mod derived_feeds;
 #[allow(dead_code, unused_imports)]
+mod emergency_fallback;
+#[allow(dead_code, unused_imports)]
 mod median_determinism;
 #[allow(dead_code, unused_imports)]
 pub mod param_registry;
@@ -3157,6 +3159,35 @@ impl PriceOracleContract {
 
     pub fn get_price_with_confidence(env: Env, asset: Address) -> Option<(AggregatePrice, u32)> {
         prices::get_price_with_confidence(&env, asset)
+    }
+
+    /// Sets an emergency fallback price for `asset` with a mandatory expiry (#1013).
+    pub fn set_emergency_fallback_price(
+        env: Env,
+        asset: Address,
+        price: i128,
+        expires_at: u64,
+        reason: String,
+    ) {
+        emergency_fallback::set_emergency_fallback_price(&env, asset, price, expires_at, reason);
+    }
+
+    /// Clears any configured emergency fallback price for `asset` (#1013).
+    pub fn clear_emergency_fallback_price(env: Env, asset: Address) {
+        emergency_fallback::clear_emergency_fallback_price(&env, asset);
+    }
+
+    /// Returns the active (non-expired) emergency fallback price for `asset`, if any (#1013).
+    pub fn get_emergency_fallback_price(
+        env: Env,
+        asset: Address,
+    ) -> Option<types::EmergencyFallbackPrice> {
+        emergency_fallback::get_emergency_fallback_price(&env, asset)
+    }
+
+    /// Returns extended price data that flags emergency fallback values (#1013).
+    pub fn get_price_data_ex(env: Env, asset: Address, max_age: u64) -> Option<types::PriceDataEx> {
+        emergency_fallback::get_price_data_ex(&env, asset, max_age)
     }
 
     /// Returns the most recent price submission from a specific oracle source for an asset.
