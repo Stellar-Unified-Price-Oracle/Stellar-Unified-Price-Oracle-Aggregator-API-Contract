@@ -894,9 +894,15 @@ impl PriceOracleContract {
         reentrancy::exit(&env);
     }
 
-    /// Transfers administrator privileges to a new address.
+    /// Transfers administrator privileges to a new address in a single step.
     ///
     /// The current admin must authorize this call. The new admin takes effect immediately.
+    ///
+    /// # Deprecated
+    ///
+    /// Prefer the two-step flow ([`propose_admin`](Self::propose_admin) /
+    /// [`accept_admin`](Self::accept_admin)): a typo or an address nobody
+    /// controls would otherwise lock the contract out of every admin path.
     ///
     /// # Arguments
     ///
@@ -906,9 +912,38 @@ impl PriceOracleContract {
     /// # Errors
     ///
     /// * [`ErrorCode::NotAuthorized`] — if the caller is not the current admin.
+    #[deprecated(note = "use propose_admin + accept_admin (two-step transfer)")]
     pub fn set_admin(env: Env, new_admin: Address) {
         reentrancy::enter(&env);
         admin::set_admin(&env, new_admin);
+        reentrancy::exit(&env);
+    }
+
+    /// Proposes `new_admin` as the next administrator (step 1 of 2).
+    ///
+    /// The current admin must authorize this call. The admin role does **not**
+    /// change until `new_admin` calls [`accept_admin`](Self::accept_admin).
+    /// Proposing again replaces any pending proposal.
+    pub fn propose_admin(env: Env, new_admin: Address) {
+        reentrancy::enter(&env);
+        admin::propose_admin(&env, new_admin);
+        reentrancy::exit(&env);
+    }
+
+    /// Accepts a pending admin proposal (step 2 of 2).
+    ///
+    /// Must be called — and authorized — by the proposed new admin. The admin
+    /// role changes only after this call succeeds.
+    pub fn accept_admin(env: Env) {
+        reentrancy::enter(&env);
+        admin::accept_admin(&env);
+        reentrancy::exit(&env);
+    }
+
+    /// Cancels a pending admin proposal. Admin only.
+    pub fn cancel_admin_proposal(env: Env) {
+        reentrancy::enter(&env);
+        admin::cancel_admin_proposal(&env);
         reentrancy::exit(&env);
     }
 
@@ -7673,6 +7708,19 @@ impl PriceOracleContract {
         storage_tier::migrate_history_to_tier(&env, asset, to_tier)
     }
 
+    /// Backfills up to `batch` entries of the legacy `AssetRegistered` index
+    /// into `AssetRegistryIndex` (#1040). Admin only.
+    ///
+    /// Read paths no longer write storage, so this explicit migration is the
+    /// only place the index is populated from legacy keys. Returns the number
+    /// of entries migrated in this call; call repeatedly until it returns `0`.
+    pub fn migrate_asset_index(env: Env, batch: u32) -> u32 {
+        reentrancy::enter(&env);
+        let migrated = asset_registry::migrate_asset_index(&env, batch);
+        reentrancy::exit(&env);
+        migrated
+    }
+
     /// Records a price observation, updates the volatility estimate and returns
     /// the asset's new regime.
     pub fn observe_volatility(env: Env, asset: Address, price: i128) -> QuorumRegime {
@@ -8077,3 +8125,18 @@ mod key_rotation_rehearsal_tests;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod lastprice_footprint_tests;
+
+// #1038 — two-step admin transfer (propose_admin / accept_admin).
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod two_step_admin_tests;
+
+// #1040 — explicit batched asset-index migration.
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod asset_index_migration_tests;
+
+// #1041 — auth manifest: every storage-writing endpoint must require auth.
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod auth_manifest_tests;
