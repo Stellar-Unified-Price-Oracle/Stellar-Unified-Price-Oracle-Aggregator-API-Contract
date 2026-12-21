@@ -213,7 +213,7 @@ Submit completed proposals as a GitHub issue or pull request for community revie
 
 ## Mainnet Release Go/No-Go
 
-Before any mainnet release, complete the [mainnet release checklist](docs/mainnet-release-checklist.md).
+Before any mainnet release, complete the mainnet release checklist.
 Each production gate must record an owner, an evidence link, and an explicit pass/fail result.
 The release workflow runs `scripts/check-release-evidence.sh`, which blocks the release when any
 mandatory evidence is absent. Never commit secrets or production credentials as evidence.
