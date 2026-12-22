@@ -8,6 +8,15 @@ pub mod multisig;
 pub mod quadratic_voting;
 pub mod timelock;
 
+// #956 — governance test suites were orphaned (never compiled).
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod vote_delegation_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod quadratic_voting_tests;
+
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, panic_with_error, Address, BytesN, Env,
     Symbol, Vec,
