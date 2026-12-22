@@ -48,9 +48,11 @@ mod auto_renewal;
 mod basket;
 #[allow(dead_code, unused_imports)]
 mod feature_flags;
-// #480 — normative median definition (used by tests and docs).
 #[allow(dead_code, unused_imports)]
 mod breaker;
+// #480 — normative median definition (used by tests and docs).
+#[allow(dead_code, unused_imports)]
+mod median_determinism;
 #[allow(dead_code, unused_imports)]
 mod consensus_rounds;
 #[allow(dead_code, unused_imports)]
@@ -120,9 +122,11 @@ pub mod storage;
 #[cfg(not(feature = "fuzz"))]
 #[allow(dead_code, unused_imports)]
 pub(crate) mod storage;
-// #223 — Price freeze mechanism for market emergencies (wired in from disk).
 #[allow(dead_code, unused_imports)]
 mod event_indexing;
+// #223 — Price freeze mechanism for market emergencies (wired in from disk).
+#[allow(dead_code, unused_imports)]
+mod freeze;
 #[allow(dead_code, unused_imports)]
 mod events;
 #[allow(dead_code, unused_imports)]
@@ -138,16 +142,14 @@ mod finality;
 #[allow(dead_code, unused_imports)]
 mod flash_swing;
 #[allow(dead_code, unused_imports)]
-mod freeze;
-#[allow(dead_code, unused_imports)]
 mod gas_metering;
 #[allow(dead_code, unused_imports)]
 mod health;
-// #506 — canonicalization & validation for every string/bytes parameter.
 #[allow(dead_code, unused_imports)]
 mod history;
 #[allow(dead_code, unused_imports)]
 mod incremental_aggregate;
+// #506 — canonicalization & validation for every string/bytes parameter.
 #[allow(dead_code, unused_imports)]
 mod input_validation;
 #[allow(dead_code, unused_imports)]
@@ -182,9 +184,9 @@ mod rbac;
 mod recovery;
 #[allow(dead_code, unused_imports)]
 mod reentrancy;
-// #235 — Price challenge / dispute mechanism (wired in from disk).
 #[allow(dead_code, unused_imports)]
 mod challenger;
+// #235 — Price challenge / dispute mechanism (wired in from disk).
 #[allow(dead_code, unused_imports)]
 mod relayer;
 #[allow(dead_code, unused_imports)]
@@ -215,14 +217,14 @@ mod state_introspection;
 mod submission_deadline;
 #[allow(dead_code, unused_imports)]
 mod subscription;
-// #304 — Consumer contract authorization (wired in from disk).
 #[allow(dead_code, unused_imports)]
 mod confidence_band;
+// #304 — Consumer contract authorization (wired in from disk).
 #[allow(dead_code, unused_imports)]
 mod consumer_auth;
-// #305 — Price update subscription registry (wired in from disk).
 #[allow(dead_code, unused_imports)]
 mod influence_cap;
+// #305 — Price update subscription registry (wired in from disk).
 #[allow(dead_code, unused_imports)]
 mod price_update_subscription;
 #[allow(dead_code, unused_imports)]
@@ -307,10 +309,10 @@ mod bridge_common;
 #[allow(dead_code, unused_imports)]
 mod cross_chain_verify;
 
-// #182 — Cross-chain relay (validator-set / event-proof verification, wired in
-// from disk).
 #[allow(dead_code, unused_imports)]
 mod cross_chain_relay;
+// #182 — Cross-chain relay (validator-set / event-proof verification, wired in
+// from disk).
 
 // Cross-contract governance delegation (narrow, allow-listed governor powers).
 #[allow(dead_code, unused_imports)]
@@ -322,7 +324,6 @@ mod freshness_weight;
 #[allow(dead_code, unused_imports)]
 mod policy;
 
-// #483: recompute the aggregate when the source set changes.
 #[allow(dead_code, unused_imports)]
 mod recompute;
 
@@ -353,32 +354,35 @@ mod treasury;
 // #484: two-tier (soft clamp / hard reject) price bounds.
 #[allow(dead_code, unused_imports)]
 mod price_bounds;
-// #485: quorum-within-window deferred publication for illiquid assets.
+// #484: two-tier (soft clamp / hard reject) price bounds.
 #[allow(dead_code, unused_imports)]
 mod deferral;
+// #485: quorum-within-window deferred publication for illiquid assets.
 #[allow(dead_code, unused_imports)]
 mod staged_rollout;
-// #486: authorized price corrections with an immutable revision chain.
 #[allow(dead_code, unused_imports)]
 mod corrections;
-// #398: pre-aggregation data-quality pipeline.
+// #486: authorized price corrections with an immutable revision chain.
 #[allow(dead_code, unused_imports)]
 mod dq_pipeline;
-// #712: historical query completeness watermark.
+// #398: pre-aggregation data-quality pipeline.
 #[allow(dead_code, unused_imports)]
 mod watermark;
-// #713: consumer-visible uncertainty and confidence semantics.
+// #712: historical query completeness watermark.
 #[allow(dead_code, unused_imports)]
 mod spread_indicator;
-// #714: data retention and correction trace policy.
+// #713: consumer-visible uncertainty and confidence semantics.
 #[allow(dead_code, unused_imports)]
 mod retention_policy;
-// #400: blackout / quiet-period windows.
+// #714: data retention and correction trace policy.
 #[allow(dead_code, unused_imports)]
 mod blackout;
-// #401: cross-source comparison dashboard data.
+// #400: blackout / quiet-period windows.
 #[allow(dead_code, unused_imports)]
 mod source_comparison;
+// #401: cross-source comparison dashboard data.
+#[allow(dead_code, unused_imports)]
+mod source_lifecycle;
 // #402: source onboarding / offboarding lifecycle.
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
@@ -386,18 +390,18 @@ mod source_lifecycle_blackout_comparison_tests;
 #[allow(dead_code, unused_imports)]
 mod source_lifecycle;
 
-// #487: closed set of asset risk tiers that supply aggregation parameters.
 #[allow(dead_code, unused_imports)]
 mod risk_tier;
-// #488: cross-asset consistency relations with reject/flag/quarantine actions.
+// #487: closed set of asset risk tiers that supply aggregation parameters.
 #[allow(dead_code, unused_imports)]
 mod sanity_lattice;
+// #488: cross-asset consistency relations with reject/flag/quarantine actions.
 // #489: freshness-aware quorum that excludes expired submissions.
 #[allow(dead_code, unused_imports)]
 mod freshness_quorum;
-// #490: per-source rolling accuracy scorecards against a leave-one-out reference.
 #[allow(dead_code, unused_imports)]
 mod scorecards;
+// #490: per-source rolling accuracy scorecards against a leave-one-out reference.
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
@@ -513,6 +517,7 @@ mod history_ring_buffer_tests;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod reference_diff_tests;
+// #505 — independent reference implementation + differential suite against it.
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod reference_pricing;
@@ -557,15 +562,15 @@ mod optimistic_oracle_tests;
 #[allow(dead_code, unused_imports)]
 mod string_boundary_tests;
 
-// #504 — the endpoint fuzz-surface manifest must match lib.rs.
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod fuzz_coverage_tests;
+// #504 — the endpoint fuzz-surface manifest must match lib.rs.
 
-// #506 — canonicalization & validation audit (completeness, boundary, adversarial).
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod input_validation_tests;
+// #506 — canonicalization & validation audit (completeness, boundary, adversarial).
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
@@ -643,19 +648,19 @@ mod cross_contract_governance_tests;
 #[allow(dead_code, unused_imports)]
 mod delta_encoding_storage_tests;
 
-// #513 — Model-based state-machine tests: an independently written model of the
-// aggregate lifecycle, driven by deterministic random traces with shrinking.
-// See docs/security/state-machine-model.md.
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod model_state_machine_tests;
+// #513 — Model-based state-machine tests: an independently written model of the
+// aggregate lifecycle, driven by deterministic random traces with shrinking.
+// See docs/security/state-machine-model.md.
 
-// #512 — Bounded formal proofs (Kani) for the aggregation math. Compiled only
-// under `cfg(kani)`, so it costs nothing in the contract or test builds. Run
-// with `make kani-gate`. See docs/security/formal-verification.md.
 #[cfg(kani)]
 #[allow(dead_code, unused_imports)]
 mod kani_proofs;
+// #512 — Bounded formal proofs (Kani) for the aggregation math. Compiled only
+// under `cfg(kani)`, so it costs nothing in the contract or test builds. Run
+// with `make kani-gate`. See docs/security/formal-verification.md.
 
 // #958 — SEP-40 conformance and minimal-oracle differential suites back the
 // conformance claims, so they are wired into the test build.
@@ -673,6 +678,9 @@ mod minimal_oracle_diff_tests;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod attack_regression_tests;
+// #511 — Attack-regression corpus. Runs as its own CI job (make attack-gate)
+// so the security corpus has an explicit time budget separate from the rest of
+// the suite. See docs/security/attack-regression-corpus.md.
 
 // #954 — security suites that were previously never compiled or run.
 #[cfg(test)]
@@ -711,23 +719,23 @@ mod timelock_bypass_tests;
 #[allow(dead_code, unused_imports)]
 mod wasm_binary_size_tests;
 
+#[cfg(all(test, feature = "wasm-conformance"))]
+mod wasm_conformance_tests;
 // #823 — Core suites (SEP-40 conformance + attack-regression pins) run against
 // the compiled release WASM, not only the native build. Gated behind the
 // `wasm-conformance` feature because it needs a pre-built artifact.
 // See docs/wasm-conformance.md.
-#[cfg(all(test, feature = "wasm-conformance"))]
-mod wasm_conformance_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod risk_tier_sanity_freshness_scorecard_tests;
 
-// #689 — Upgrade authorization is bound to the approved release artifact: a
-// substituted WASM hash is refused before any mutation. See
-// docs/blue-green-upgrade.md.
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod upgrade_artifact_binding_tests;
+// #689 — Upgrade authorization is bound to the approved release artifact: a
+// substituted WASM hash is refused before any mutation. See
+// docs/blue-green-upgrade.md.
 
 pub use types::{
     AdminOpLimit,
@@ -8285,7 +8293,6 @@ mod ledger_burst_capacity_tests;
 #[allow(dead_code, unused_imports)]
 mod asset_lifecycle_tests;
 
-// #515-#518 verification suites (their `mod` lines were lost in a merge).
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod event_schema_snapshot;
@@ -8298,6 +8305,7 @@ mod sep40_conformance_tests;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod version_matrix_tests;
+// #515-#518 verification suites (their `mod` lines were lost in a merge).
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
