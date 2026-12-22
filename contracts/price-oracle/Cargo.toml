@@ -40,4 +40,3 @@ soroban-sdk = { version = "=26.0.1" }
 soroban-sdk = { version = "=26.0.1", features = ["testutils"] }
 proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
 ed25519-dalek = { version = "=2.2.0", features = ["rand_core"] }
-
