@@ -1253,6 +1253,43 @@ fn test_sep40_lastprice_stale() {
 }
 
 #[test]
+fn test_lastprice_ex_returns_confidence_and_sources() {
+    let e = Env::default();
+    ledger_default(&e, 100, 1234567890);
+
+    let (client, _) = setup_contract(&e);
+    let source1 = register_test_source(&e, &client, "A");
+    let source2 = register_test_source(&e, &client, "B");
+    let source3 = register_test_source(&e, &client, "C");
+    client.set_min_sources_required(&3u32);
+    let asset = register_test_asset(&e, &client);
+
+    submit_test_price(&client, &source1, &asset, 1_000i128, 1234567890);
+    submit_test_price(&client, &source2, &asset, 1_100i128, 1234567890);
+    submit_test_price(&client, &source3, &asset, 1_200i128, 1234567890);
+
+    let result = client.lastprice_ex(&Asset::Stellar(asset));
+    assert!(result.is_some());
+    let data = result.unwrap();
+    // Median of [1000, 1100, 1200] = 1100.
+    assert_eq!(data.price, 1_100i128);
+    assert_eq!(data.sources, 3u32);
+    // Three non-equal prices → non-zero CV, and not the UNKNOWN sentinel.
+    assert!(data.confidence_bps < u32::MAX);
+    assert!(data.confidence_bps > 0u32);
+}
+
+#[test]
+fn test_lastprice_ex_returns_none_when_no_aggregate() {
+    let e = Env::default();
+    let (client, _) = setup_contract(&e);
+    let asset = register_test_asset(&e, &client);
+
+    let result = client.lastprice_ex(&Asset::Stellar(asset));
+    assert!(result.is_none());
+}
+
+#[test]
 fn test_sep40_price() {
     let e = Env::default();
     ledger_default(&e, 100, 1234567890);
