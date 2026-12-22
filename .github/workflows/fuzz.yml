@@ -65,7 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [fuzz_aggregation, fuzz_quickselect, fuzz_aggregation_invariants, fuzz_storage_layer]
+        target: [fuzz_aggregation, fuzz_quickselect, fuzz_aggregation_invariants, fuzz_storage_layer, fuzz_submit_sequences]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@6a52aad76a94a5fbc50d567bb5be24419801c1fb # nightly

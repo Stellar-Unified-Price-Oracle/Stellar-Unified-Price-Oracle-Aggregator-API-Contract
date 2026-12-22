@@ -2,7 +2,10 @@
 
 use soroban_sdk::{testutils::Address as _, Address, Env};
 
-use crate::{test_helpers::setup_contract, PriceOracleContractClient};
+use crate::{
+    test_helpers::setup_contract, Error, PriceOracleContractClient, MAX_HISTORY_LENGTH,
+    MAX_SOURCES, MAX_DECIMALS,
+};
 
 fn setup_config_case<'a>(e: &'a Env) -> (PriceOracleContractClient<'a>, Address) {
     let (client, admin) = setup_contract(e);

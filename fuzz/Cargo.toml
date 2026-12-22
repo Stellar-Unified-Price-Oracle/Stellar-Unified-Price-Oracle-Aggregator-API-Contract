@@ -40,6 +40,13 @@ test = false
 bench = false
 doc = false
 
+[[bin]]
+name = "fuzz_submit_sequences"
+path = "fuzz_targets/fuzz_submit_sequences.rs"
+test = false
+bench = false
+doc = false
+
 [dependencies]
 # libfuzzer-sys provides the `fuzz_target!` macro and the AFL/libFuzzer harness.
 libfuzzer-sys = { version = "=0.4.13", features = [] }

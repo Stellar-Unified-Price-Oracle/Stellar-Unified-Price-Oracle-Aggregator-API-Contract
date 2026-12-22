@@ -41,6 +41,34 @@ pub const DEFAULT_MAX_AGGREGATION_SOURCES: u32 = 0;
 pub const MAX_MIN_SOURCES: u32 = 100_000;
 pub const MAX_MAX_HISTORY: u32 = 1_000_000;
 pub const MAX_RESOLUTION: u32 = 1_000_000;
+/// Maximum number of decimals supported; `10^decimals` must fit comfortably in
+/// the `i128` price maths used throughout the contract.
+pub const MAX_DECIMALS: u32 = 18;
+/// Documented cap on `min_sources_required` (issue #1042).
+pub const MAX_SOURCES: u32 = MAX_MIN_SOURCES;
+/// Documented cap on `max_history_length` (issue #1042).
+pub const MAX_HISTORY_LENGTH: u32 = MAX_MAX_HISTORY;
+
+/// Shared validation for `decimals`: must be `<= MAX_DECIMALS`.
+pub fn validate_decimals(env: &Env, decimals: u32) {
+    if decimals > MAX_DECIMALS {
+        panic_with_error!(env, ErrorCode::InvalidConfiguration);
+    }
+}
+
+/// Shared validation for `min_sources_required`: must be in `1..=MAX_SOURCES`.
+pub fn validate_min_sources(env: &Env, min_sources: u32) {
+    if min_sources == 0 || min_sources > MAX_SOURCES {
+        panic_with_error!(env, ErrorCode::InvalidConfiguration);
+    }
+}
+
+/// Shared validation for `max_history_length`: must be in `1..=MAX_HISTORY_LENGTH`.
+pub fn validate_max_history(env: &Env, max_history: u32) {
+    if max_history == 0 || max_history > MAX_HISTORY_LENGTH {
+        panic_with_error!(env, ErrorCode::InvalidConfiguration);
+    }
+}
 /// One day, in seconds — the timestamp window may not exceed the reporting period.
 pub const MAX_TIMESTAMP_THRESHOLD: u64 = 86_400;
 /// One year, in seconds — heartbeat liveness intervals beyond this are meaningless.
@@ -255,27 +283,17 @@ pub fn initialize(
     if description.len() > MAX_DESCRIPTION_LENGTH {
         panic_with_error!(env, ErrorCode::DescriptionTooLong);
     }
-    if decimals > 18 {
-        panic_with_error!(env, ErrorCode::InvalidConfiguration);
-    }
+    validate_decimals(env, decimals);
+    validate_min_sources(env, min_sources_required);
+    validate_max_history(env, max_history_length);
     admin.require_auth();
     env.storage().persistent().set(&DataKey::Admin, &admin);
-    env.storage().persistent().set(
-        &DataKey::CfgMinSources,
-        &if min_sources_required > 0 {
-            min_sources_required
-        } else {
-            DEFAULT_MIN_SOURCES
-        },
-    );
-    env.storage().persistent().set(
-        &DataKey::CfgMaxHistory,
-        &if max_history_length > 0 {
-            max_history_length
-        } else {
-            DEFAULT_MAX_HISTORY
-        },
-    );
+    env.storage()
+        .persistent()
+        .set(&DataKey::CfgMinSources, &min_sources_required);
+    env.storage()
+        .persistent()
+        .set(&DataKey::CfgMaxHistory, &max_history_length);
     env.storage()
         .persistent()
         .set(&DataKey::CfgResolution, &DEFAULT_RESOLUTION);
@@ -328,16 +346,8 @@ pub fn initialize(
     emit_initialized(
         env,
         init_admin.clone(),
-        if min_sources_required > 0 {
-            min_sources_required
-        } else {
-            DEFAULT_MIN_SOURCES
-        },
-        if max_history_length > 0 {
-            max_history_length
-        } else {
-            DEFAULT_MAX_HISTORY
-        },
+        min_sources_required,
+        max_history_length,
         decimals,
         description,
     );
@@ -459,9 +469,7 @@ pub fn get_admin_address(env: &Env) -> Address {
 pub fn set_min_sources_required(env: &Env, new_min: u32) {
     let admin = get_admin(env);
     admin.require_auth();
-    if new_min == 0 || new_min > MAX_MIN_SOURCES {
-        panic_with_error!(env, ErrorCode::InvalidConfiguration);
-    }
+    validate_min_sources(env, new_min);
     let oracle_sources = read_oracle_sources(env);
     let source_count = oracle_sources.sources.len();
     if source_count > 0 && new_min > source_count {
@@ -493,9 +501,7 @@ pub fn get_min_sources_required(env: &Env) -> u32 {
 pub fn set_max_history_length(env: &Env, new_max: u32) {
     let admin = get_admin(env);
     admin.require_auth();
-    if new_max == 0 || new_max > MAX_MAX_HISTORY {
-        panic_with_error!(env, ErrorCode::InvalidConfiguration);
-    }
+    validate_max_history(env, new_max);
     crate::config_history::snapshot_before_change(env, &admin);
     env.storage()
         .persistent()
@@ -645,9 +651,7 @@ pub fn get_resolution(env: &Env) -> u32 {
 pub fn set_decimals(env: &Env, new_decimals: u32) {
     let admin = get_admin(env);
     admin.require_auth();
-    if new_decimals > 18 {
-        panic_with_error!(env, ErrorCode::InvalidConfiguration);
-    }
+    validate_decimals(env, new_decimals);
     crate::config_history::snapshot_before_change(env, &admin);
     env.storage()
         .persistent()

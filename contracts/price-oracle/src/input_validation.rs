@@ -61,10 +61,72 @@
 //! `input_validation_tests.rs` enumerates every string/`Bytes` parameter in
 //! `lib.rs` and fails if a parameter is missing from [`STRING_PARAMS`] or
 //! [`BYTES_PARAMS`], so a new endpoint cannot skip this module unnoticed.
+//!
+//! ## Numeric configuration bounds (#1042)
+//!
+//! `initialize` (and every setter that can change the same field) accepts
+//! unbounded `u32` configuration values. Three of them are bounded here:
+//!
+//! * `decimals` — capped at [`MAX_DECIMALS`] (18). Price maths scales by
+//!   `10^decimals`; a value such as `40` overflows the fixed-width integer
+//!   arithmetic used throughout the contract, turning a configuration mistake
+//!   into a panic on every price read.
+//! * `min_sources_required` — must be in `1..=MAX_SOURCES`. A value of `0`
+//!   would let an aggregate with zero contributing sources through, defeating
+//!   the quorum guarantee; a value above the source ceiling can never be met.
+//! * `max_history_length` — capped at [`MAX_HISTORY_LENGTH`]. History entries
+//!   are persisted per submission, so an arbitrarily large window is unbounded
+//!   storage growth.
+//!
+//! All three are checked by [`validate_init_bounds`], which panics with a
+//! typed [`ErrorCode`] so callers can distinguish each violation.
 
 use soroban_sdk::{panic_with_error, Bytes, Env, String};
 
 use crate::types::ErrorCode;
+
+// ────────────────────────────────────────────────────────────────────────────
+// Numeric configuration bounds (#1042)
+// ────────────────────────────────────────────────────────────────────────────
+
+/// Maximum supported `decimals` value. `10^decimals` must fit the contract's
+/// fixed-width price arithmetic; 18 is the largest power of ten that does.
+pub const MAX_DECIMALS: u32 = 18;
+
+/// Maximum number of price sources that may be registered. Also the upper
+/// bound for `min_sources_required`.
+pub const MAX_SOURCES: u32 = 128;
+
+/// Maximum number of history entries retained per asset. Bounds the storage
+/// growth a single configuration can cause.
+pub const MAX_HISTORY_LENGTH: u32 = 1024;
+
+/// Validates the numeric configuration bounds accepted by `initialize` and by
+/// every setter that can change the same field.
+///
+/// * `decimals` must be `<= MAX_DECIMALS` — otherwise `10^decimals` overflows.
+/// * `min_sources_required` must be in `1..=MAX_SOURCES` — `0` would allow a
+///   zero-source aggregate, and more than `MAX_SOURCES` can never be met.
+/// * `max_history_length` must be `<= MAX_HISTORY_LENGTH` — otherwise history
+///   storage grows without bound.
+///
+/// Panics with a typed [`ErrorCode`] on the first violation found.
+pub fn validate_init_bounds(
+    env: &Env,
+    decimals: u32,
+    min_sources_required: u32,
+    max_history_length: u32,
+) {
+    if decimals > MAX_DECIMALS {
+        panic_with_error!(env, ErrorCode::InvalidDecimals);
+    }
+    if min_sources_required == 0 || min_sources_required > MAX_SOURCES {
+        panic_with_error!(env, ErrorCode::InvalidMinSources);
+    }
+    if max_history_length > MAX_HISTORY_LENGTH {
+        panic_with_error!(env, ErrorCode::InvalidHistoryLength);
+    }
+}
 
 // ────────────────────────────────────────────────────────────────────────────
 // The audit tables
