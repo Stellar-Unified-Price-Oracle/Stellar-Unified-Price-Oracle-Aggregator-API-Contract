@@ -100,7 +100,7 @@ Reviews are conducted by a Lead Educator or a Maintainer. The reviewer uses the 
 
 Onboarding materials provided to new ambassadors:
 
-- Link to `docs/workshops/README.md` — runnable labs covering safe and unsafe consumption patterns.
+- Runnable labs covering safe and unsafe consumption patterns (see the workshop materials in `docs/workshops/`).
 - Link to `docs/security-audit-checklist.md` — the contract's own security review checklist.
 - Link to `docs/case-studies.md` — real integration patterns with threat models.
 - The unsafe-pattern list from this document (vetting step above).
@@ -143,6 +143,6 @@ See [`docs/grant-program.md`](grant-program.md) — Documentation & Education ca
 
 - Contributor ladder and access: [`CONTRIBUTING.md`](../CONTRIBUTING.md)
 - Grant program: [`docs/grant-program.md`](grant-program.md)
-- Workshop labs (exploit + fix): [`docs/workshops/README.md`](workshops/README.md)
+- Workshop labs (exploit + fix): see the workshop materials in `docs/workshops/`
 - Security audit checklist: [`docs/security-audit-checklist.md`](security-audit-checklist.md)
 - Integration case studies: [`docs/case-studies.md`](case-studies.md)

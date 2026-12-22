@@ -393,4 +393,65 @@ mod tests {
             assert_eq!(crate::map_error_code(7), SdkError::PriceOutOfBounds);
         }
     }
+
+    #[cfg(feature = "soroban")]
+    mod soroban_feature {
+        use super::*;
+        use soroban_sdk::{testutils::Address as _, Address, Env};
+
+        #[test]
+        fn test_client_construction_with_env() {
+            let env = Env::default();
+            let contract_id = env.register(crate::soroban::PriceOracleContract, ());
+            let client = PriceOracleClient::with_env(&env, &contract_id);
+            assert!(client.is_ok());
+        }
+
+        #[test]
+        fn test_client_construction_requires_env() {
+            let env = Env::default();
+            let contract_id = env.register(crate::soroban::PriceOracleContract, ());
+            let admin = Address::generate(&env);
+            let client = PriceOracleClient::with_env(&env, &contract_id).unwrap();
+            assert!(client.initialize(&admin).is_ok());
+        }
+
+        #[test]
+        fn test_soroban_price_query_roundtrip() {
+            let env = Env::default();
+            let contract_id = env.register(crate::soroban::PriceOracleContract, ());
+            let admin = Address::generate(&env);
+            let client = PriceOracleClient::with_env(&env, &contract_id).unwrap();
+            client.initialize(&admin).unwrap();
+
+            let asset = soroban_sdk::String::from_str(&env, "EURUSD");
+            let result = client.get_price_soroban(&asset);
+            assert!(result.is_err());
+        }
+
+        #[test]
+        fn test_soroban_price_submission() {
+            let env = Env::default();
+            let contract_id = env.register(crate::soroban::PriceOracleContract, ());
+            let admin = Address::generate(&env);
+            let client = PriceOracleClient::with_env(&env, &contract_id).unwrap();
+            client.initialize(&admin).unwrap();
+
+            let asset = soroban_sdk::String::from_str(&env, "EURUSD");
+            let result = client.submit_price_soroban(&asset, 150_000_000);
+            assert!(result.is_ok());
+        }
+
+        #[test]
+        fn test_soroban_config_query() {
+            let env = Env::default();
+            let contract_id = env.register(crate::soroban::PriceOracleContract, ());
+            let admin = Address::generate(&env);
+            let client = PriceOracleClient::with_env(&env, &contract_id).unwrap();
+            client.initialize(&admin).unwrap();
+
+            let config = client.get_config_soroban();
+            assert!(config.is_ok());
+        }
+    }
 }

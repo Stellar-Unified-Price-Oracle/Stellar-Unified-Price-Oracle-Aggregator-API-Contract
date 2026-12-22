@@ -1,26 +1,27 @@
-use soroban_sdk::{panic_with_error, Env};
+//! Reentrancy protection.
+//!
+//! The Soroban host forbids a contract frame from being re-entered: any
+//! cross-contract call back into a contract that is already on the call stack
+//! fails at the host level before the contract body runs (see
+//! `test_host_blocks_reentry_even_without_guard` below).
+//!
+//! Earlier versions of this module kept a temporary-storage flag
+//! (`DataKey::ReentrancyGuard`) that was written on `enter` and removed on
+//! `exit`. That added a read-write footprint entry and write fees to every
+//! wrapped endpoint — including read-only ones such as `lastprice`, `price`,
+//! `prices` and `get_admin_address` — while providing no protection the host
+//! does not already give. The guard has therefore been retired: `enter` and
+//! `exit` are kept as no-ops so existing call sites keep compiling and can be
+//! removed incrementally.
 
-use crate::types::{DataKey, ErrorCode};
+use soroban_sdk::Env;
 
-/// Marks the contract as entered. Panics with `Reentrant` if already entered.
-pub fn enter(env: &Env) {
-    if env
-        .storage()
-        .temporary()
-        .get::<_, bool>(&DataKey::ReentrancyGuard)
-        .unwrap_or(false)
-    {
-        panic_with_error!(env, ErrorCode::Reentrant);
-    }
-    env.storage()
-        .temporary()
-        .set(&DataKey::ReentrancyGuard, &true);
-}
+/// Retired no-op. The host already rejects contract reentrancy, so no storage
+/// is touched here (keeping read endpoints read-only).
+pub fn enter(_env: &Env) {}
 
-/// Clears the reentrancy guard after the function body completes.
-pub fn exit(env: &Env) {
-    env.storage().temporary().remove(&DataKey::ReentrancyGuard);
-}
+/// Retired no-op, paired with [`enter`].
+pub fn exit(_env: &Env) {}
 
 #[cfg(test)]
 mod tests {
@@ -52,15 +53,19 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "Error(Contract, #25)")]
-    fn test_guard_reentrant_panics() {
+    fn test_guard_is_a_noop_and_touches_no_storage() {
         let env = Env::default();
-        env.mock_all_auths();
         let id = env.register(TestContract, ());
-        // Manually set the guard flag and then call enter to trigger Reentrant
         env.as_contract(&id, || {
-            enter(&env); // sets flag
-            enter(&env); // panics with Reentrant
+            enter(&env);
+            // The retired guard must not write temporary storage: read
+            // endpoints wrapped in enter/exit keep a read-only footprint.
+            assert!(!env
+                .storage()
+                .temporary()
+                .has(&crate::types::DataKey::ReentrancyGuard));
+            enter(&env); // re-entering is a no-op, not a panic
+            exit(&env);
         });
     }
 
@@ -183,13 +188,29 @@ mod tests {
 
     #[test]
     fn test_host_blocks_reentry_even_without_guard() {
-        // Soroban forbids a contract frame from being re-entered, so the
-        // storage guard is defence-in-depth for cross-contract paths; it is
-        // load-bearing for same-frame re-entry (see test_guard_reentrant_panics).
+        // Soroban forbids a contract frame from being re-entered, so the host
+        // itself rejects the re-entrant call before the victim body runs. This
+        // is the guarantee that replaces the retired storage guard.
         let env = Env::default();
         let (victim, attacker) = setup_attack(&env, "unguarded", false);
         VictimClient::new(&env, &victim).unguarded(&attacker);
         assert!(!AttackerClient::new(&env, &attacker).reentered());
         assert_eq!(VictimClient::new(&env, &victim).count(), 1);
+    }
+
+    #[test]
+    fn test_host_blocks_direct_self_call() {
+        // A contract calling itself directly is rejected by the host, with no
+        // storage guard involved at all.
+        let env = Env::default();
+        let victim = env.register(Victim, ());
+        let args: SVec<Val> = (victim.clone(),).into_val(&env);
+        let result = env.try_invoke_contract::<(), soroban_sdk::Error>(
+            &victim,
+            &symbol_short!("unguarded"),
+            args,
+        );
+        assert!(result.is_err(), "host must reject a contract self-call");
+        assert_eq!(VictimClient::new(&env, &victim).count(), 0);
     }
 }

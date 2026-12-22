@@ -2,8 +2,10 @@
 """Generate an endpoint surface audit table from interface/interface.json."""
 from __future__ import annotations
 
+import argparse
 import json
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -12,6 +14,16 @@ LIB_RS = ROOT / "contracts" / "price-oracle" / "src" / "lib.rs"
 AUTH_MATRIX = ROOT / "docs" / "security" / "endpoint-authority-matrix.md"
 SRC_DIR = ROOT / "contracts" / "price-oracle" / "src"
 OUT_MD = ROOT / "docs" / "endpoint-surface-audit.md"
+AUTH_MANIFEST = ROOT / "docs" / "security" / "auth-manifest.json"
+HARNESS_RESULTS = ROOT / "target" / "auth-harness-results.json"
+
+# Endpoints that are known to write storage without a `require_auth` path and
+# have been reviewed and accepted. Every entry must carry a justification.
+# Keep this list sorted; CI fails on any unauthenticated writer not listed here.
+ALLOW_LIST: dict[str, str] = {
+    # Populated from the reviewed harness run; see docs/security/auth-manifest.json.
+}
+=======
 
 MODULE_CALL_RE = re.compile(r"(?:crate::)?([a-z_][a-z0-9_]*)::([a-z_][a-z0-9_]*)\s*\(")
 ISSUE_RE = re.compile(r"#(\d+)")
@@ -180,7 +192,135 @@ def build_rows() -> list[tuple[str, str, str, str, str]]:
     return rows
 
 
+def load_harness_results() -> dict[str, dict[str, object]]:
+    """Load per-endpoint harness results if the harness has been run.
+
+    The harness simulates every public endpoint with no auths mocked and
+    records whether the call succeeded and whether it wrote storage.
+    """
+    if not HARNESS_RESULTS.exists():
+        return {}
+    data = json.loads(HARNESS_RESULTS.read_text(encoding="utf-8"))
+    endpoints = data.get("endpoints", data)
+    if not isinstance(endpoints, dict):
+        return {}
+    return endpoints
+
+
+def build_auth_manifest() -> dict[str, object]:
+    """Build the auth manifest listing every public endpoint and its auth posture."""
+    iface = json.loads(INTERFACE_JSON.read_text(encoding="utf-8"))
+    functions = iface.get("functions", {})
+    auth_matrix = parse_auth_matrix()
+    lib_info = parse_lib_endpoints()
+    harness = load_harness_results()
+
+    entries: list[dict[str, object]] = []
+    unauthenticated_writers: list[str] = []
+
+    for endpoint in sorted(functions):
+        info = lib_info.get(endpoint, {})
+        body = info.get("body", "")
+        auth = auth_matrix.get(endpoint)
+
+        has_require_auth = (
+            ".require_auth" in body
+            or "get_admin" in body
+            or "check_role" in body
+            or (auth is not None and auth not in {"public", "public-read"})
+        )
+
+        harness_entry = harness.get(endpoint, {})
+        harness_wrote = bool(harness_entry.get("wrote_storage", False))
+        harness_succeeded = bool(harness_entry.get("succeeded", False))
+
+        mutates = auth != "public-read" and (
+            harness_wrote
+            or info.get("mutates_direct", "yes").startswith("yes")
+        )
+
+        writes_without_auth = mutates and not has_require_auth
+        if writes_without_auth:
+            unauthenticated_writers.append(endpoint)
+
+        entries.append(
+            {
+                "endpoint": endpoint,
+                "module": info.get("module", "lib"),
+                "requires_auth": has_require_auth,
+                "writes_storage": mutates,
+                "writes_without_auth": writes_without_auth,
+                "harness_succeeded_without_auth": harness_succeeded,
+                "allow_listed": endpoint in ALLOW_LIST,
+            }
+        )
+
+    return {
+        "generated_from": "interface/interface.json",
+        "endpoint_count": len(entries),
+        "unauthenticated_writers": sorted(unauthenticated_writers),
+        "allow_list": {k: ALLOW_LIST[k] for k in sorted(ALLOW_LIST)},
+        "endpoints": entries,
+    }
+
+
+def write_auth_manifest() -> int:
+    manifest = build_auth_manifest()
+    AUTH_MANIFEST.parent.mkdir(parents=True, exist_ok=True)
+    AUTH_MANIFEST.write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    print(
+        f"Wrote auth manifest for {manifest['endpoint_count']} endpoints to {AUTH_MANIFEST}"
+    )
+    return 0
+
+
+def check_auth_manifest() -> int:
+    """Fail if any unauthenticated writer is not allow-listed."""
+    manifest = build_auth_manifest()
+    offenders = [
+        ep for ep in manifest["unauthenticated_writers"] if ep not in ALLOW_LIST
+    ]
+    if offenders:
+        print(
+            "ERROR: unauthenticated storage writers not in the allow-list:",
+            file=sys.stderr,
+        )
+        for ep in offenders:
+            print(f"  - {ep}", file=sys.stderr)
+        print(
+            "Add a `require_auth` path or add the endpoint to ALLOW_LIST in "
+            "scripts/generate_endpoint_audit.py with a justification.",
+            file=sys.stderr,
+        )
+        return 1
+    print(
+        f"Auth manifest OK: {len(manifest['unauthenticated_writers'])} allow-listed "
+        f"unauthenticated writers across {manifest['endpoint_count']} endpoints."
+    )
+    return 0
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--auth-manifest",
+        action="store_true",
+        help="Generate docs/security/auth-manifest.json",
+    )
+    parser.add_argument(
+        "--check-auth-manifest",
+        action="store_true",
+        help="Fail if any unauthenticated writer is not allow-listed",
+    )
+    args = parser.parse_args()
+
+    if args.check_auth_manifest:
+        sys.exit(check_auth_manifest())
+    if args.auth_manifest:
+        sys.exit(write_auth_manifest())
+
     rows = build_rows()
     lines = [
         "# Endpoint Surface Audit (`interface/interface.json`)",

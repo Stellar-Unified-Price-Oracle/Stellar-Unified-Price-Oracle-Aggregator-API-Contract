@@ -349,7 +349,10 @@ pub fn compute_source_scorecard(
     let len = events.len();
     let mut i = 0;
     while i < len {
-        let (ledger, accepted, schema_ok, timestamp_ok) = events.get(i).unwrap();
+        let (ledger, accepted, schema_ok, timestamp_ok) = match events.get(i) {
+            Some(event) => event,
+            None => break,
+        };
         i += 1;
         if ledger < from_ledger || ledger > to_ledger {
             continue;

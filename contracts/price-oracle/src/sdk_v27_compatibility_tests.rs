@@ -40,7 +40,8 @@ fn test_sdk_v27_source_management() {
     client.add_source(&source, &String::from_str(&e, "TestSource"));
 
     let sources = client.list_sources();
-    assert!(sources.len() > 0);
+    assert_eq!(sources.len(), 1);
+    assert!(sources.contains(&source));
 }
 
 #[test]
@@ -53,7 +54,8 @@ fn test_sdk_v27_asset_registration() {
     client.register_asset(&asset);
 
     let assets = client.list_assets();
-    assert!(assets.len() > 0);
+    assert_eq!(assets.len(), 1);
+    assert!(assets.contains(&asset));
 }
 
 #[test]
@@ -70,7 +72,7 @@ fn test_sdk_v27_min_sources_configuration() {
 fn test_sdk_v27_ledger_state_persistence() {
     let e = Env::default();
     e.mock_all_auths();
-    let (client, admin) = setup_contract(&e);
+    let (client, _admin) = setup_contract(&e);
 
     let source = register_test_source(&e, &client, "Source");
     let asset = register_test_asset(&e, &client);
@@ -81,13 +83,15 @@ fn test_sdk_v27_ledger_state_persistence() {
     let price = client.get_price(&asset, &0u64).unwrap();
     assert_eq!(price.price, 5000);
     assert_eq!(price.timestamp, 200);
+    assert!(client.list_sources().contains(&source));
+    assert!(client.list_assets().contains(&asset));
 }
 
 #[test]
 fn test_sdk_v27_multiple_assets_concurrent_prices() {
     let e = Env::default();
     e.mock_all_auths();
-    let (client, admin, sources, assets) = setup_full_oracle(&e, 2, 3);
+    let (client, _admin, sources, assets) = setup_full_oracle(&e, 2, 3);
 
     for (i, asset) in assets.iter().enumerate() {
         for (j, source) in sources.iter().enumerate() {
@@ -96,9 +100,16 @@ fn test_sdk_v27_multiple_assets_concurrent_prices() {
         }
     }
 
+    let listed_assets = client.list_assets();
+    let listed_sources = client.list_sources();
     for asset in assets.iter() {
+        assert!(listed_assets.contains(&asset));
         let price_data = client.get_price(&asset, &0u64).unwrap();
         assert!(price_data.price > 0);
+        assert_eq!(price_data.timestamp, 300);
+    }
+    for source in sources.iter() {
+        assert!(listed_sources.contains(&source));
     }
 }
 
@@ -116,6 +127,11 @@ fn test_sdk_v27_vector_operations() {
     }
 
     assert_eq!(sources.len(), 3);
+    let listed = client.list_sources();
+    assert_eq!(listed.len(), 3);
+    for source in sources.iter() {
+        assert!(listed.contains(&source));
+    }
 }
 
 #[test]
@@ -129,7 +145,8 @@ fn test_sdk_v27_string_operations() {
     client.add_source(&source, &name);
 
     let sources = client.list_sources();
-    assert!(sources.len() > 0);
+    assert_eq!(sources.len(), 1);
+    assert!(sources.contains(&source));
 }
 
 #[test]

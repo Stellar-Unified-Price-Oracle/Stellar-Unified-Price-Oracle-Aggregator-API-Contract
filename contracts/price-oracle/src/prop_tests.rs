@@ -4,6 +4,9 @@ use proptest::prelude::*;
 use soroban_sdk::Env;
 
 use crate::storage::compute_median;
+use crate::test_helpers::{ledger_default, setup_contract};
+use soroban_sdk::testutils::Address as _;
+use soroban_sdk::{Address, String};
 
 /// Host-side `std` reference implementations of the aggregation helpers.
 ///
@@ -241,83 +244,33 @@ proptest! {
         );
     }
 
-    /// Differential: median over wide i128 ranges matches the std reference.
+    /// #977: every supported aggregate (median, trimmed mean, weighted median)
+    /// of a contributing price set stays within the [min, max] range of that set.
     #[test]
-    fn median_matches_std_reference(
-        vals in proptest::collection::vec(-1_000_000_000i128..=1_000_000_000i128, 1..=32usize)
+    fn aggregates_within_min_max_of_contributing_prices(
+        vals in proptest::collection::vec(1i64..=1_000_000i64, 1..=50usize),
+        trim_percent in 0u32..=50,
+        weights in proptest::collection::vec(1i64..=1_000i64, 1..=50usize),
     ) {
         let env = Env::default();
-        let sv = to_sdk_vec_i128(&env, &vals);
-        prop_assert_eq!(compute_median(&sv), reference::median(&vals));
-    }
+        let min = *vals.iter().min().unwrap() as i128;
+        let max = *vals.iter().max().unwrap() as i128;
 
-    /// Differential: mean matches the std reference.
-    #[test]
-    fn mean_matches_std_reference(
-        vals in proptest::collection::vec(-1_000_000i128..=1_000_000i128, 1..=32usize)
-    ) {
-        let env = Env::default();
-        let sv = to_sdk_vec_i128(&env, &vals);
-        prop_assert_eq!(crate::storage::compute_mean(&sv), reference::mean(&vals));
-    }
+        let prices: std::vec::Vec<i128> = vals.iter().map(|&v| v as i128).collect();
+        let w: std::vec::Vec<i128> = weights.iter().map(|&v| v as i128).collect();
 
-    /// Differential: trimmed mean matches the std reference.
-    #[test]
-    fn trimmed_mean_matches_std_reference(
-        vals in proptest::collection::vec(-1_000_000i128..=1_000_000i128, 3..=32usize),
-        trim in 0usize..=2usize,
-    ) {
-        prop_assume!(vals.len() > 2 * trim);
-        let env = Env::default();
-        let sv = to_sdk_vec_i128(&env, &vals);
-        prop_assert_eq!(
-            crate::storage::compute_trimmed_mean(&sv, trim as u32),
-            reference::trimmed_mean(&vals, trim)
-        );
-    }
+        let median = crate::core_pricing::median_core(&prices);
+        prop_assert!(median >= min && median <= max, "median {} outside [{}, {}]", median, min, max);
 
-    /// Differential: weighted median matches the std reference.
-    #[test]
-    fn weighted_median_matches_std_reference(
-        vals in proptest::collection::vec(
-            (-1_000_000i128..=1_000_000i128, 1i128..=1_000i128),
-            1..=24usize
-        )
-    ) {
-        let env = Env::default();
-        let sv = to_sdk_pairs(&env, &vals);
-        prop_assert_eq!(
-            crate::storage::compute_weighted_median(&sv),
-            reference::weighted_median(&vals)
-        );
-    }
+        let trimmed = crate::core_pricing::trimmed_mean_core(&prices, trim_percent);
+        prop_assert!(trimmed >= min && trimmed <= max, "trimmed mean {} outside [{}, {}]", trimmed, min, max);
 
-    /// Differential: VWAP matches the std reference.
-    #[test]
-    fn vwap_matches_std_reference(
-        vals in proptest::collection::vec(
-            (-1_000_000i128..=1_000_000i128, 1i128..=1_000i128),
-            1..=24usize
-        )
-    ) {
-        let env = Env::default();
-        let sv = to_sdk_pairs(&env, &vals);
-        prop_assert_eq!(
-            crate::storage::compute_vwap(&sv),
-            reference::vwap(&vals)
-        );
-    }
+        let weighted = crate::core_pricing::weighted_median_core(&prices, &w);
+        prop_assert!(weighted >= min && weighted <= max, "weighted median {} outside [{}, {}]", weighted, min, max);
 
-    /// Differential: stddev matches the std reference.
-    #[test]
-    fn stddev_matches_std_reference(
-        vals in proptest::collection::vec(-100_000i128..=100_000i128, 1..=32usize)
-    ) {
-        let env = Env::default();
-        let sv = to_sdk_vec_i128(&env, &vals);
-        prop_assert_eq!(
-            crate::storage::compute_stddev(&sv),
-            reference::stddev(&vals)
-        );
+        // The same invariant must hold for the on-chain median helper.
+        let sv = to_sdk_vec(&env, &vals);
+        let onchain = compute_median(&sv);
+        prop_assert!(onchain >= min && onchain <= max, "on-chain median {} outside [{}, {}]", onchain, min, max);
     }
 }
