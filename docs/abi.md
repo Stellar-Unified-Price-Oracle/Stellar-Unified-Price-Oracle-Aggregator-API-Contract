@@ -41,3 +41,12 @@ the built WASM on every push/PR and publishes it as a build artifact, so
 consumers always have access to an ABI generated from the exact commit
 being tested. Run `./scripts/generate-abi.sh` locally to produce the same
 file for local integration work.
+
+## Golden interface snapshot
+
+`contracts/price-oracle/testdata/sep40_interface.golden` is a committed
+snapshot of `stellar contract info interface --wasm` output. The
+`abi-check` job runs `make abi-snapshot` (`./scripts/generate-abi.sh
+--check`), which fails on any drift, so ABI changes appear as reviewable
+diffs. Regenerate deliberately with `./scripts/generate-abi.sh` and commit
+the updated snapshot alongside the change.

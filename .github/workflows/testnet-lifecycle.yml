@@ -20,15 +20,35 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # #983: the lifecycle needs a funded testnet account. Without the
+      # secret (e.g. on fork PRs or repos without the testnet environment
+      # configured) the job must skip cleanly instead of failing.
+      - name: Check testnet prerequisites
+        id: preflight
+        env:
+          STELLAR_SECRET_KEY: ${{ secrets.STELLAR_SECRET_KEY }}
+        run: |
+          if [[ -z "${STELLAR_SECRET_KEY:-}" ]]; then
+            echo "::notice::STELLAR_SECRET_KEY is not configured; skipping testnet lifecycle."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: steps.preflight.outputs.available == 'true'
       - name: Install Rust toolchain
+        if: steps.preflight.outputs.available == 'true'
         uses: dtolnay/rust-toolchain@0e58746831d1ffcee8fcebf0aebabfaf3d5a88be # 1.91.0
         with:
           toolchain: 1.91.0
           targets: wasm32v1-none
       - name: Cache dependencies
+        if: steps.preflight.outputs.available == 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: rust-1.91.0
       - name: Install Stellar CLI (prebuilt binary)
+        if: steps.preflight.outputs.available == 'true'
         run: |
           set -euo pipefail
           STELLAR_CLI_VERSION="26.1.0"
@@ -37,25 +57,31 @@ jobs:
             | tar -xz -C /usr/local/bin
           stellar --version
       - name: Build contract
+        if: steps.preflight.outputs.available == 'true'
         run: make build
       - name: Restore previous run metrics
+        if: steps.preflight.outputs.available == 'true'
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: previous-metrics.json
           key: lifecycle-metrics-${{ github.run_id }}
           restore-keys: lifecycle-metrics-
       - name: Run lifecycle
+        if: steps.preflight.outputs.available == 'true'
         env:
           RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
           METRICS_OUT: lifecycle-metrics.json
+          STELLAR_SECRET_KEY: ${{ secrets.STELLAR_SECRET_KEY }}
         run: ./scripts/testnet-lifecycle.sh
       - name: Rehearse source key rotation
+        if: steps.preflight.outputs.available == 'true'
         env:
           RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
           ROTATION_METRICS_OUT: rotation-metrics.json
+          STELLAR_SECRET_KEY: ${{ secrets.STELLAR_SECRET_KEY }}
         run: ./scripts/testnet-key-rotation.sh
       - name: Report metric deltas
-        if: always()
+        if: always() && steps.preflight.outputs.available == 'true'
         run: |
           [[ -f lifecycle-metrics.json ]] || { echo "No metrics (run failed early)." >> "$GITHUB_STEP_SUMMARY"; exit 0; }
           prev=previous-metrics.json; [[ -f $prev ]] || echo '{}' > $prev
@@ -72,7 +98,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           cp lifecycle-metrics.json previous-metrics.json
       - name: Report rotation rehearsal
-        if: always()
+        if: always() && steps.preflight.outputs.available == 'true'
         run: |
           [[ -f rotation-metrics.json ]] || { echo "No rotation metrics (rehearsal failed early)." >> "$GITHUB_STEP_SUMMARY"; exit 0; }
           {
@@ -83,7 +109,7 @@ jobs:
             jq -r 'to_entries[] | "| \(.key) | \(.value) |"' rotation-metrics.json
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Save metrics for next run
-        if: success()
+        if: success() && steps.preflight.outputs.available == 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: previous-metrics.json

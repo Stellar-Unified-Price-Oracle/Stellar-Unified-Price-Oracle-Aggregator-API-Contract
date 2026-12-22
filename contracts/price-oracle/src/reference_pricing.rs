@@ -168,13 +168,24 @@ pub fn ref_vwap(prices: &[i128], volumes: &[i128]) -> Option<i128> {
     }
     let mut weighted_sum: i128 = 0;
     let mut total_volume: i128 = 0;
+    let mut overflowed = false;
     for i in 0..n {
         let v = volumes[i];
         if v <= 0 {
             continue;
         }
-        weighted_sum = weighted_sum.saturating_add(prices[i].saturating_mul(v));
-        total_volume = total_volume.saturating_add(v);
+        match prices[i].checked_mul(v).and_then(|p| weighted_sum.checked_add(p)) {
+            Some(sum) => weighted_sum = sum,
+            None => overflowed = true,
+        }
+        match total_volume.checked_add(v) {
+            Some(total) => total_volume = total,
+            None => overflowed = true,
+        }
+    }
+    if overflowed {
+        // Mirrors `storage::compute_vwap`: overflow falls back to the mean.
+        return ref_mean(prices);
     }
     if total_volume == 0 {
         // Specified fallback: the mean of *all* prices (not only the
