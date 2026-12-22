@@ -48,6 +48,20 @@ MAX_HISTORY=$(ask "max_history_length" "100")
 DECIMALS=$(ask "decimals" "14")
 RESOLUTION=$(ask "resolution" "300")
 
+# ── 3b. Governance metadata ──────────────────────────────────────────────
+ADMIN_IS_MULTISIG=$(ask "Is the admin a multisig account? (y/n)" "n")
+MULTISIG_SIGNERS=""
+MULTISIG_THRESHOLD=""
+TIMELOCK_SECONDS=$(ask "Timelock delay in seconds (0 = none)" "0")
+if [[ "$ADMIN_IS_MULTISIG" == "y" ]]; then
+  MULTISIG_SIGNERS=$(ask "Multisig signer addresses (comma-separated)" "")
+  MULTISIG_THRESHOLD=$(ask "Multisig threshold (number of required signatures)" "2")
+  [[ -n "$MULTISIG_SIGNERS" ]] || die "Multisig signers are required when the admin is a multisig"
+  [[ "$MULTISIG_THRESHOLD" =~ ^[0-9]+$ ]] || die "Multisig threshold must be a positive integer"
+fi
+[[ "$TIMELOCK_SECONDS" =~ ^[0-9]+$ ]] || die "Timelock delay must be a non-negative integer"
+=======
+
 # ── 4. Deploy ─────────────────────────────────────────────────────────────
 info "Deploying contract to $NETWORK..."
 CONTRACT_ID=$(stellar contract deploy \
@@ -61,6 +75,28 @@ stellar contract invoke --id "$CONTRACT_ID" --source "$ADMIN_IDENTITY" --network
   -- initialize --admin "$ADMIN_ADDRESS" \
   --min_sources_required "$MIN_SOURCES" --max_history_length "$MAX_HISTORY" \
   --decimals "$DECIMALS" --resolution "$RESOLUTION"
+
+# ── 4b. Publish governance metadata ──────────────────────────────────────
+DEPLOYMENTS_DIR="$(dirname "$0")/../deployments"
+mkdir -p "$DEPLOYMENTS_DIR"
+GOVERNANCE_FILE="$DEPLOYMENTS_DIR/$NETWORK.json"
+SIGNERS_JSON="[]"
+if [[ -n "$MULTISIG_SIGNERS" ]]; then
+  SIGNERS_JSON=$(printf '%s' "$MULTISIG_SIGNERS" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -v '^$' | awk 'BEGIN{printf "["} {printf "%s\"%s\"", (NR>1?",":""), $0} END{printf "]"}')
+fi
+cat > "$GOVERNANCE_FILE" <<EOF
+{
+  "network": "$NETWORK",
+  "contract_id": "$CONTRACT_ID",
+  "admin": "$ADMIN_ADDRESS",
+  "admin_is_multisig": $([[ "$ADMIN_IS_MULTISIG" == "y" ]] && echo true || echo false),
+  "multisig_signers": $SIGNERS_JSON,
+  "multisig_threshold": ${MULTISIG_THRESHOLD:-null},
+  "timelock_seconds": $TIMELOCK_SECONDS,
+  "updated_at": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+}
+EOF
+info "Governance metadata written to $GOVERNANCE_FILE"
 
 # ── 5. Source registration ───────────────────────────────────────────────
 REGISTER_SOURCE=$(ask "Register an initial price source now? (y/n)" "n")
@@ -115,6 +151,11 @@ cat > "$REPORT_FILE" <<EOF
 - **Network:** $NETWORK
 - **Contract ID:** $CONTRACT_ID
 - **Admin:** $ADMIN_ADDRESS ($ADMIN_IDENTITY)
+- **Admin is multisig:** $ADMIN_IS_MULTISIG
+- **Multisig signers:** ${MULTISIG_SIGNERS:-none}
+- **Multisig threshold:** ${MULTISIG_THRESHOLD:-n/a}
+- **Timelock (seconds):** $TIMELOCK_SECONDS
+- **Governance metadata:** $GOVERNANCE_FILE
 - **min_sources_required:** $MIN_SOURCES
 - **max_history_length:** $MAX_HISTORY
 - **decimals:** $DECIMALS

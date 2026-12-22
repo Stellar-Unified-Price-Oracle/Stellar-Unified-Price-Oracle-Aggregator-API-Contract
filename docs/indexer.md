@@ -145,12 +145,124 @@ new events, and the replacement is recorded in `reorgs` (`GET /api/reorgs`).
 Two different hashes for the same ledger *inside one batch* are rejected as
 contradictory input rather than treated as a reorg.
 
-## Explorer
+## Reflector comparison and weekly deviation report (#1021)
 
-`/` renders sources, the trusted ledger, gaps, rejected events and, for
-`?asset=`, the price history with the contributing submissions per row. JSON:
-`/api/sources`, `/api/gaps`, `/api/rejections`, `/api/reorgs`,
-`/api/history?asset=`, `/api/provenance?asset=&ledger=&event_index=`.
+`services/indexer/reflector.py` compares the oracle's indexed prices against
+Reflector on testnet and publishes a weekly deviation report. It is an
+independent cross-check: the oracle and Reflector are read separately and
+neither feed is adjusted.
+
+### Scheduling
+
+The job runs hourly and the report is rolled up weekly:
+
+* **Hourly sample.** `python3 -m services.indexer.reflector sample` reads the
+  latest indexed aggregate per asset from the SQLite store, fetches the
+  matching Reflector price, and appends one row per asset to
+  `reflector_samples`. Sampling is idempotent per `(asset, hour)` — re-running
+  within the same hour replaces the row rather than duplicating it.
+* **Weekly report.** `python3 -m services.indexer.reflector report` aggregates
+  the last seven days of `reflector_samples` into one row per asset in
+  `reflector_reports`, keyed by the ISO week (`week`, e.g. `2026-W51`).
+  Re-running for a week replaces that week's report, so a late sample is
+  picked up on the next run.
+
+Both subcommands accept `--db` (default `oracle-index.db`) and `--now` (an
+ISO-8601 timestamp, for deterministic runs and tests). In CI and on the
+deployment host they are driven by cron:
+
+```cron
+5 * * * *  python3 -m services.indexer.reflector sample --db /var/lib/oracle/oracle-index.db
+15 0 * * 1 python3 -m services.indexer.reflector report --db /var/lib/oracle/oracle-index.db
+```
+
+### Tables
+
+| Table | Key | Columns |
+|---|---|---|
+| `reflector_samples` | `(asset, hour)` | `asset`, `hour` (UTC, truncated to the hour), `oracle_price`, `reflector_price`, `deviation_bps`, `stale`, `sampled_at` |
+| `reflector_reports` | `(week, asset)` | `week`, `asset`, `samples`, `stale_samples`, `mean_deviation_bps`, `max_abs_deviation_bps`, `within_tolerance`, `generated_at` |
+
+`oracle_price` is the latest indexed aggregate for the asset at or before the
+sample hour; `reflector_price` is Reflector's price for the same asset. A
+sample where either feed is missing is stored with a `NULL` price and
+`stale = 1` so the gap is visible instead of silently dropped.
+
+### Deviation formula
+
+Deviation is expressed in basis points relative to the **oracle** price:
+
+```
+deviation_bps = (reflector_price - oracle_price) / oracle_price * 10_000
+```
+
+The sign is kept (positive means Reflector is higher). `mean_deviation_bps` is
+the arithmetic mean over non-stale samples and `max_abs_deviation_bps` is the
+largest absolute deviation. `within_tolerance` is true when the asset has at
+least one non-stale sample and `max_abs_deviation_bps` is at or below the
+configured tolerance (default 50 bps, `--tolerance-bps`).
+
+### Staleness handling
+
+A feed is stale when its timestamp is older than `--max-age` (default 15
+minutes) relative to the sample hour, or when no price is available. Stale
+samples are recorded with `stale = 1` and excluded from the mean and maximum
+deviation, and counted in `stale_samples`. An asset whose samples are all
+stale produces a report row with `samples = 0`, `within_tolerance = false`,
+and `NULL` deviation fields — it is never reported as passing.
+
+### Report JSON schema
+
+`GET /api/reflector-report` (and `GET /api/reflector-report?week=2026-W51`)
+returns the latest — or the named — weekly report:
+
+```json
+{
+  "week": "2026-W51",
+  "generated_at": "2026-12-21T00:15:00Z",
+  "tolerance_bps": 50,
+  "assets": [
+    {
+      "asset": "XLM",
+      "samples": 168,
+      "stale_samples": 2,
+      "mean_deviation_bps": 3.4,
+      "max_abs_deviation_bps": 18.0,
+      "within_tolerance": true
+    }
+  ]
+}
+```
+
+The explorer's index page links to the report, and `/reflector` renders the
+same table for humans. The report is therefore visible in the explorer
+without any additional tooling.
+
+### Running the comparison manually against testnet
+
+```bash
+# 1. Index testnet events into a local store (see above).
+python3 -m services.indexer.indexer events.jsonl --db oracle-index.db
+
+# 2. Take one sample now against the testnet Reflector contract.
+python3 -m services.indexer.reflector sample \
+  --db oracle-index.db \
+  --reflector-contract C... \
+  --network testnet
+
+# 3. Roll up the current week and print it.
+python3 -m services.indexer.reflector report --db oracle-index.db --print
+
+# 4. View it in the explorer.
+python3 -m services.indexer.explorer --db oracle-index.db --port 8088
+# then open http://localhost:8088/reflector or /api/reflector-report
+```
+
+`--reflector-contract` defaults to the testnet Reflector contract id configured
+for the deployment; pass it explicitly when comparing against a different
+deployment. `--network` selects the Reflector RPC endpoint and defaults to
+`testnet`.
+=======
 
 ## CI
 

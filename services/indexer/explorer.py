@@ -4,7 +4,8 @@
 
 Endpoints: `/` (HTML), `/api/sources`, `/api/gaps`, `/api/rejections`,
 `/api/reorgs`, `/api/history?asset=A`,
-`/api/provenance?asset=A&ledger=L&event_index=I`.
+`/api/provenance?asset=A&ledger=L&event_index=I`,
+`/api/reflector-report`, `/api/reflector-samples?asset=A`.
 
 `/api/rejections` is the audit trail for #685: every event the trust policy
 refused, with its reason code. It is deliberately separate from `/api/gaps`,
@@ -36,6 +37,10 @@ def route(idx: Indexer, path: str, query: dict) -> tuple[int, str, str]:
     if path == "/api/provenance" and {"asset", "ledger", "event_index"} <= q.keys():
         body = idx.provenance(q["asset"], int(q["ledger"]), int(q["event_index"]))
         return 200, "application/json", json.dumps(body)
+    if path == "/api/reflector-report":
+        return 200, "application/json", json.dumps(idx.reflector_report())
+    if path == "/api/reflector-samples" and "asset" in q:
+        return 200, "application/json", json.dumps(idx.reflector_samples(q["asset"]))
     if path == "/":
         return 200, "text/html", render_index(idx, q.get("asset"))
     return 404, "application/json", json.dumps({"error": "not found"})
@@ -56,6 +61,22 @@ def render_index(idx: Indexer, asset: str | None) -> str:
         parts.append(f"<p><b>Gaps:</b> {e(str(idx.gaps()))}</p>")
     if idx.rejections():
         parts.append(f"<p><b>Rejected events:</b> {e(str(idx.rejections()))}</p>")
+    report = idx.reflector_report()
+    parts.append("<h2>Reflector deviation report</h2>")
+    if report:
+        parts.append(f"<p><b>Period:</b> {e(str(report.get('period_start')))} — "
+                     f"{e(str(report.get('period_end')))}</p>")
+        parts.append("<table border=1><tr><th>asset</th><th>oracle</th><th>reflector</th>"
+                     "<th>deviation bps</th><th>samples</th></tr>")
+        for row in report.get("assets", []):
+            parts.append(f"<tr><td>{e(str(row.get('asset')))}</td>"
+                         f"<td>{e(str(row.get('oracle_price')))}</td>"
+                         f"<td>{e(str(row.get('reflector_price')))}</td>"
+                         f"<td>{e(str(row.get('deviation_bps')))}</td>"
+                         f"<td>{e(str(row.get('samples')))}</td></tr>")
+        parts.append("</table>")
+    else:
+        parts.append("<p>No Reflector deviation report published yet.</p>")
     if asset:
         parts.append("<h2>History</h2><table border=1><tr><th>ledger</th><th>price</th>"
                      "<th>sources</th><th>recomputed</th><th>provenance</th></tr>")
