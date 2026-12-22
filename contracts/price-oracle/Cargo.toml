@@ -34,7 +34,7 @@ wasm-artifact-tests = []
 core = []
 
 [dependencies]
-soroban-sdk = { version = "=26.0.1" }
+soroban-sdk = { workspace = true }
 
 [dev-dependencies]
 soroban-sdk = { version = "=26.0.1", features = ["testutils"] }

@@ -10,11 +10,20 @@ declares the released version must agree with it:
   - package.json (root, when it declares a version)
   - any SDK package.json under sdk/ or packages/ (when present)
 
+It also validates the workspace compatibility metadata (issue #1047):
+`[workspace.metadata.compatibility]` in the root Cargo.toml must agree with
+the `soroban-sdk` version locked in Cargo.lock, and every target's
+(protocol, sdk) pair must appear in `supported`.
+
 Usage:
   check_versions.py            print the canonical version and exit 0
   check_versions.py --check    CI: fail on any mismatch
 """
 import json, re, sys, pathlib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11
+    tomllib = None
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CANONICAL = ROOT / "interface/package.json"
@@ -24,6 +33,9 @@ CRATES = [
     ROOT / "contracts/minimal-oracle/Cargo.toml",
 ]
 SDK_DIRS = [ROOT / "sdk", ROOT / "packages"]
+ROOT_CARGO = ROOT / "Cargo.toml"
+CARGO_LOCK = ROOT / "Cargo.lock"
+SDK_CRATE = "soroban-sdk"
 
 
 def canonical_version():
@@ -59,6 +71,78 @@ def collect():
     return found
 
 
+def _load_toml(path):
+    if tomllib is None:
+        raise RuntimeError("tomllib is required (Python 3.11+)")
+    with path.open("rb") as fh:
+        return tomllib.load(fh)
+
+
+def locked_sdk_version():
+    """Return the version of soroban-sdk locked in Cargo.lock, or None."""
+    if not CARGO_LOCK.exists():
+        return None
+    lock = _load_toml(CARGO_LOCK)
+    versions = {
+        pkg.get("version")
+        for pkg in lock.get("package", [])
+        if pkg.get("name") == SDK_CRATE
+    }
+    versions.discard(None)
+    if not versions:
+        return None
+    if len(versions) > 1:
+        return sorted(versions)
+    return next(iter(versions))
+
+
+def compatibility_metadata():
+    """Return the [workspace.metadata.compatibility] table, or None."""
+    if not ROOT_CARGO.exists():
+        return None
+    cargo = _load_toml(ROOT_CARGO)
+    return (
+        cargo.get("workspace", {})
+        .get("metadata", {})
+        .get("compatibility")
+    )
+
+
+def check_compatibility():
+    """Validate compatibility metadata against Cargo.lock (issue #1047)."""
+    errs = []
+    meta = compatibility_metadata()
+    if meta is None:
+        return ["Cargo.toml is missing [workspace.metadata.compatibility]"]
+    locked = locked_sdk_version()
+    if locked is None:
+        errs.append(f"Cargo.lock has no locked {SDK_CRATE} package")
+    elif isinstance(locked, list):
+        errs.append(
+            f"Cargo.lock locks multiple {SDK_CRATE} versions: {', '.join(locked)}"
+        )
+    supported = meta.get("supported") or []
+    targets = meta.get("targets") or []
+    if not supported:
+        errs.append("[workspace.metadata.compatibility] has no `supported` entries")
+    for entry in supported:
+        sdk = entry.get("sdk")
+        if isinstance(locked, str) and sdk != locked:
+            errs.append(
+                f"compatibility supported entry declares sdk {sdk!r}, "
+                f"but Cargo.lock locks {SDK_CRATE} {locked!r}"
+            )
+    for target in targets:
+        pair = (target.get("protocol"), target.get("sdk"))
+        if not any(
+            (e.get("protocol"), e.get("sdk")) == pair for e in supported
+        ):
+            errs.append(
+                f"compatibility target {pair!r} is not listed in `supported`"
+            )
+    return errs
+
+
 def main():
     want = canonical_version()
     if "--check" not in sys.argv:
@@ -71,6 +155,7 @@ def main():
     versions = json.loads(VERSIONS.read_text())
     if want not in versions:
         errs.append(f"interface/versions.json has no entry for {want}")
+    errs.extend(check_compatibility())
     if errs:
         print("\n".join(errs), file=sys.stderr)
         sys.exit(1)
