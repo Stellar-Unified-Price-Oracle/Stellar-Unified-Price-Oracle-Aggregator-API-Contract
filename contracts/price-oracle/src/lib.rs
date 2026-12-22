@@ -922,7 +922,8 @@ pub use types::{
 };
 
 use soroban_sdk::{
-    contract, contractimpl, panic_with_error, Address, Bytes, BytesN, Env, Map, String, Symbol, Vec,
+    contract, contractimpl, constructor, panic_with_error, Address, Bytes, BytesN, Env, Map,
+    String, Symbol, Vec,
 };
 
 use crate::storage::read_registered_assets;
@@ -985,10 +986,59 @@ fn submit_price_inner(
 impl PriceOracleContract {
     // --- Admin ---
 
-    /// Initializes the contract with its first administrator and global configuration.
+    /// Initializes the contract atomically at deploy time (Protocol 22+).
     ///
-    /// This function must be called exactly once after deployment. The calling `admin`
-    /// address must authorize the invocation. Subsequent calls will panic.
+    /// This is the `__constructor` entrypoint: it runs in the same transaction as
+    /// the contract deployment, so there is no window between deploy and init in
+    /// which a front-runner could claim the admin role. It must not be called
+    /// directly; the Soroban host invokes it during `create_contract`.
+    ///
+    /// # Arguments
+    ///
+    /// * `env` - The Soroban execution environment.
+    /// * `admin` - Address that will hold administrator privileges.
+    /// * `min_sources_required` - Minimum number of contributing sources needed before an
+    ///   aggregate price is published. Falls back to `1` when `0` is passed.
+    /// * `max_history_length` - Maximum number of history entries retained per asset before
+    ///   the oldest is pruned. Falls back to `100` when `0` is passed.
+    /// * `decimals` - Fixed decimal precision applied to all prices stored in this oracle.
+    /// * `description` - Human-readable description of this oracle instance (max 256 chars).
+    ///
+    /// # Panics
+    ///
+    /// * [`ErrorCode::AlreadyInitialized`] — if the contract has already been initialized.
+    /// * [`ErrorCode::DescriptionTooLong`] — if `description` exceeds 256 characters.
+    #[constructor]
+    pub fn __constructor(
+        env: Env,
+        admin: Address,
+        min_sources_required: u32,
+        max_history_length: u32,
+        decimals: u32,
+        description: String,
+    ) {
+        reentrancy::enter(&env);
+        admin::initialize(
+            &env,
+            admin,
+            min_sources_required,
+            max_history_length,
+            decimals,
+            description,
+        );
+        reentrancy::exit(&env);
+    }
+
+    /// Legacy initialisation entrypoint, retained only for contracts deployed
+    /// before the `__constructor` migration (#1037).
+    ///
+    /// New deployments are initialised atomically by [`Self::__constructor`] and
+    /// must never call this. The endpoint is therefore restricted to the
+    /// migration path: it is a no-op once the contract is initialised (the
+    /// underlying `admin::initialize` panics with
+    /// [`ErrorCode::AlreadyInitialized`]), and it requires the supplied `admin`
+    /// to authorize the call so an uninitialised legacy instance cannot be
+    /// claimed by an arbitrary caller.
     ///
     /// # Arguments
     ///

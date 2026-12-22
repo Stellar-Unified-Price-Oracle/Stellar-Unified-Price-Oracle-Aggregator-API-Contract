@@ -57,10 +57,9 @@ fi
 WASM_HASH=$("$CLI" contract upload --wasm "$WASM_PATH" \
   --source oracle-demo-admin --network testnet)
 CONTRACT_ID=$("$CLI" contract deploy --wasm-hash "$WASM_HASH" \
-  --source oracle-demo-admin --network testnet)
-"$CLI" contract invoke --id "$CONTRACT_ID" --source oracle-demo-admin --network testnet -- \
-  initialize --admin "$ADMIN_ADDRESS" --min_sources_required 3 \
-  --max_history_length 100 --decimals 7 --description '"Public testnet demo"'
+  --source oracle-demo-admin --network testnet -- \
+  --admin "$ADMIN_ADDRESS" --min_sources_required 3 \
+  --max_history_length 100 --decimals 7 --description '"Public testnet demo"')
 
 "$CLI" contract invoke --id "$CONTRACT_ID" --source oracle-demo-admin --network testnet -- \
   add_source --source "$SOURCE_1" --name '"demo-source-1"'

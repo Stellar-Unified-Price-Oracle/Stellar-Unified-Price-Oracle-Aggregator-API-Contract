@@ -8,6 +8,117 @@ use crate::test_helpers::{ledger_default, setup_contract};
 use soroban_sdk::testutils::Address as _;
 use soroban_sdk::{Address, String};
 
+/// Host-side `std` reference implementations of the aggregation helpers.
+///
+/// These deliberately use `std::vec::Vec<i128>` plus `sort` (and `i128`
+/// arithmetic) so they are independent of the no-allocator `soroban_sdk::Vec`
+/// code paths under test. Inputs are kept small enough that `i128` cannot
+/// overflow, which lets the reference stay simple and obviously correct.
+mod reference {
+    /// Median: middle element for odd `n`, lower-of-two interpolation for even `n`.
+    pub fn median(vals: &[i128]) -> i128 {
+        let mut sorted: Vec<i128> = vals.to_vec();
+        sorted.sort_unstable();
+        let n = sorted.len();
+        if n % 2 == 1 {
+            sorted[n / 2]
+        } else {
+            let lo = sorted[n / 2 - 1];
+            let hi = sorted[n / 2];
+            lo + (hi - lo) / 2
+        }
+    }
+
+    /// Arithmetic mean, truncated toward zero.
+    pub fn mean(vals: &[i128]) -> i128 {
+        let sum: i128 = vals.iter().sum();
+        sum / (vals.len() as i128)
+    }
+
+    /// Trimmed mean: drop `trim` elements from each end of the sorted list,
+    /// then average the remainder (truncated toward zero).
+    pub fn trimmed_mean(vals: &[i128], trim: usize) -> i128 {
+        let mut sorted: Vec<i128> = vals.to_vec();
+        sorted.sort_unstable();
+        let kept = &sorted[trim..sorted.len() - trim];
+        let sum: i128 = kept.iter().sum();
+        sum / (kept.len() as i128)
+    }
+
+    /// Weighted median: sort by value, then pick the first value whose
+    /// cumulative weight reaches at least half of the total weight.
+    pub fn weighted_median(vals: &[(i128, i128)]) -> i128 {
+        let mut sorted: Vec<(i128, i128)> = vals.to_vec();
+        sorted.sort_unstable_by_key(|&(v, _)| v);
+        let total: i128 = sorted.iter().map(|&(_, w)| w).sum();
+        let half = (total + 1) / 2;
+        let mut acc: i128 = 0;
+        for &(v, w) in &sorted {
+            acc += w;
+            if acc >= half {
+                return v;
+            }
+        }
+        sorted.last().map(|&(v, _)| v).unwrap_or(0)
+    }
+
+    /// VWAP: sum(price * volume) / sum(volume), truncated toward zero.
+    pub fn vwap(vals: &[(i128, i128)]) -> i128 {
+        let mut num: i128 = 0;
+        let mut den: i128 = 0;
+        for &(p, v) in vals {
+            num += p * v;
+            den += v;
+        }
+        num / den
+    }
+
+    /// Population standard deviation, integer (floor) square root of the
+    /// mean squared deviation.
+    pub fn stddev(vals: &[i128]) -> i128 {
+        let n = vals.len() as i128;
+        let sum: i128 = vals.iter().sum();
+        let mean = sum / n;
+        let mut sq: i128 = 0;
+        for &x in vals {
+            let d = x - mean;
+            sq += d * d;
+        }
+        let variance = sq / n;
+        isqrt(variance)
+    }
+
+    /// Integer floor square root via Newton's method.
+    pub fn isqrt(n: i128) -> i128 {
+        if n <= 0 {
+            return 0;
+        }
+        let mut x = n;
+        let mut y = (x + 1) / 2;
+        while y < x {
+            x = y;
+            y = (x + n / x) / 2;
+        }
+        x
+    }
+}
+
+fn to_sdk_vec_i128(env: &Env, v: &[i128]) -> soroban_sdk::Vec<i128> {
+    let mut sv = soroban_sdk::Vec::new(env);
+    for &x in v {
+        sv.push_back(x);
+    }
+    sv
+}
+
+fn to_sdk_pairs(env: &Env, v: &[(i128, i128)]) -> soroban_sdk::Vec<(i128, i128)> {
+    let mut sv = soroban_sdk::Vec::new(env);
+    for &(a, b) in v {
+        sv.push_back((a, b));
+    }
+    sv
+}
+
 fn to_sdk_vec(env: &Env, v: &[i64]) -> soroban_sdk::Vec<i128> {
     let mut sv = soroban_sdk::Vec::new(env);
     for &x in v {

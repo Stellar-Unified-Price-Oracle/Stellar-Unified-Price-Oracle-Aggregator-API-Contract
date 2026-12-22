@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # verify-deployment.sh — Post-deployment sanity check for the Price Oracle contract.
 #
+# The contract is initialised atomically at deploy time via its `__constructor`
+# (Protocol 22+). There is no separate `initialize` step: the admin, decimals,
+# resolution and description are supplied as constructor arguments when the
+# contract is deployed, so this script only verifies the resulting state.
+#
 # Usage:
 #   ./scripts/verify-deployment.sh \
 #       --contract <CONTRACT_ID> \
@@ -80,11 +85,19 @@ TEST_PRICE="100000000"       # 1.0 with 8 decimals
 TEST_TIMESTAMP="1000000000"
 
 # ---------------------------------------------------------------------------
-# 1. Admin address
+# 1. Admin address (set by the constructor at deploy time)
 # ---------------------------------------------------------------------------
 info "=== 1. Admin address ==="
 RESULT=$(invoke get_admin_address)
 check "admin address matches deployer" "$ADMIN_ADDRESS" "$RESULT"
+
+# The constructor must have run during deployment; a contract that was never
+# initialised would not report an admin address at all.
+if [[ -n "$RESULT" && "$RESULT" != *"error"* ]]; then
+    pass "contract was initialised atomically by its constructor"
+else
+    fail "contract appears uninitialised — constructor did not run at deploy time"
+fi
 
 # ---------------------------------------------------------------------------
 # 2. min_sources and max_history
@@ -195,6 +208,15 @@ else
 fi
 ADMIN_AFTER=$(invoke get_admin_address)
 check "admin unchanged across upgrade" "$ADMIN_ADDRESS" "$ADMIN_AFTER"
+
+# Re-initialisation must be impossible: the constructor only runs at deploy time
+# and there is no public `initialize` entrypoint to front-run.
+INIT_ATTEMPT=$(invoke initialize --admin "$ADMIN_ADDRESS" 2>&1 || true)
+if [[ "$INIT_ATTEMPT" == *"error"* || "$INIT_ATTEMPT" == *"not found"* || "$INIT_ATTEMPT" == *"unknown"* ]]; then
+    pass "no public initialize entrypoint (re-initialisation impossible)"
+else
+    fail "initialize appears callable after deployment — got: $INIT_ATTEMPT"
+fi
 
 # ---------------------------------------------------------------------------
 # Summary

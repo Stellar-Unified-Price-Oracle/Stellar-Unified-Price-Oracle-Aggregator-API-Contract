@@ -60,21 +60,20 @@ if [[ "$ADMIN_IS_MULTISIG" == "y" ]]; then
   [[ "$MULTISIG_THRESHOLD" =~ ^[0-9]+$ ]] || die "Multisig threshold must be a positive integer"
 fi
 [[ "$TIMELOCK_SECONDS" =~ ^[0-9]+$ ]] || die "Timelock delay must be a non-negative integer"
-=======
 
 # ── 4. Deploy ─────────────────────────────────────────────────────────────
 info "Deploying contract to $NETWORK..."
 CONTRACT_ID=$(stellar contract deploy \
   --wasm "$WASM_PATH" \
   --source "$ADMIN_IDENTITY" \
-  --network "$NETWORK")
-info "Deployed: $CONTRACT_ID"
-
-info "Initializing..."
-stellar contract invoke --id "$CONTRACT_ID" --source "$ADMIN_IDENTITY" --network "$NETWORK" \
-  -- initialize --admin "$ADMIN_ADDRESS" \
-  --min_sources_required "$MIN_SOURCES" --max_history_length "$MAX_HISTORY" \
-  --decimals "$DECIMALS" --resolution "$RESOLUTION"
+  --network "$NETWORK" \
+  -- \
+  --admin "$ADMIN_ADDRESS" \
+  --min_sources_required "$MIN_SOURCES" \
+  --max_history_length "$MAX_HISTORY" \
+  --decimals "$DECIMALS" \
+  --resolution "$RESOLUTION")
+info "Deployed and initialized: $CONTRACT_ID"
 
 # ── 4b. Publish governance metadata ──────────────────────────────────────
 DEPLOYMENTS_DIR="$(dirname "$0")/../deployments"
