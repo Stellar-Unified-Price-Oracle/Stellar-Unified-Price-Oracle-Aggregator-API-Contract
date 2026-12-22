@@ -504,6 +504,10 @@ pub enum ErrorCode {
     EmergencyRatificationExpired = 225,
     /// An input argument is malformed or out of range.
     InvalidInput = 226,
+    /// The Soroswap TWAP adapter lacks enough snapshots.
+    SoroswapTwapInsufficientSnapshots = 230,
+    /// Soroswap reserves are below the configured liquidity threshold.
+    SoroswapTwapLowLiquidity = 231,
 }
 
 #[cfg(test)]
