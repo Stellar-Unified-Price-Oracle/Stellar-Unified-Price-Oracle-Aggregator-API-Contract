@@ -44,7 +44,7 @@
         check-pins reproducible-build security rpc-gate indexer-trust \
         tx-review-gate redaction-gate trust-boundary source-count-bench \
         endpoint-budgets retention-bench burst-capacity malware-scan \
-        attack-gate fuzz-gate kani-gate size-gate
+        attack-gate fuzz-gate kani-gate size-gate abi-snapshot
 
 all: build test
 
@@ -85,6 +85,11 @@ version-matrix:
 # change to an event's topics, payload, field order or field types.
 event-snapshots:
 	cargo test -p price-oracle --lib event_schema -- --nocapture
+
+# Golden SEP-40 contract interface snapshot (#975). Check only: fails on any
+# drift between the built WASM's interface and the committed snapshot.
+abi-snapshot:
+	./scripts/generate-abi.sh --check
 
 # Deliberate regeneration of the golden event-schema snapshots. CI never runs
 # this: a snapshot is only ever regenerated as a reviewed step, and the diff is

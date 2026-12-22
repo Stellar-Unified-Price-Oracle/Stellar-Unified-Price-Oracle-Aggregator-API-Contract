@@ -195,6 +195,8 @@ jobs:
           stellar --version
       - name: Generate ABI
         run: ./scripts/generate-abi.sh
+      - name: Golden SEP-40 interface snapshot (#975)
+        run: make abi-snapshot
       - name: Check SDK bindings drift (#871)
         run: python3 -m sdk.codegen.generate --check
       - name: Upload generated ABI
