@@ -157,6 +157,9 @@ pub enum DataKey {
     PriceOverride(Address),
     /// Per-asset resolution override in seconds. When set, overrides the contract-wide resolution.
     AssetResolution(Address),
+    /// Per-asset consumer metadata: heartbeat (`max_age`, seconds) and
+    /// deviation threshold (`deviation_bps`) (#1003).
+    AssetFeedMetadata(Address),
     /// Number of optimistic price proposals created so far.
     OptimisticProposalCount,
     /// An optimistic price proposal keyed by proposal id.

@@ -192,5 +192,7 @@
   "EmergencyActionForbidden": 223,
   "NoPendingEmergency": 224,
   "EmergencyRatificationExpired": 225,
-  "InvalidInput": 226
+  "InvalidInput": 226,
+  "SacAddressMismatch": 227,
+  "InvalidAssetCode": 228
 }

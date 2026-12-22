@@ -251,6 +251,50 @@ pub struct AdminChangedEvent {
     pub new_admin: Address,
 }
 
+/// Emitted when the current admin proposes a new administrator (#1038).
+///
+/// The admin role does not change until the proposed address accepts.
+///
+/// Topics: `current_admin`, `proposed_admin`
+#[contractevent]
+#[derive(Clone)]
+pub struct AdminProposedEvent {
+    /// Address of the current administrator making the proposal.
+    #[topic]
+    pub current_admin: Address,
+    /// Address of the proposed incoming administrator.
+    #[topic]
+    pub proposed_admin: Address,
+}
+
+/// Emitted when a proposed administrator accepts the transfer (#1038).
+///
+/// Topics: `old_admin`, `new_admin`
+#[contractevent]
+#[derive(Clone)]
+pub struct AdminAcceptedEvent {
+    /// Address of the outgoing administrator.
+    #[topic]
+    pub old_admin: Address,
+    /// Address of the incoming administrator that accepted.
+    #[topic]
+    pub new_admin: Address,
+}
+
+/// Emitted when a pending admin transfer proposal is cancelled (#1038).
+///
+/// Topics: `admin`, `proposed_admin`
+#[contractevent]
+#[derive(Clone)]
+pub struct AdminProposalCancelledEvent {
+    /// Address of the admin that cancelled the proposal.
+    #[topic]
+    pub admin: Address,
+    /// Address of the proposed administrator whose proposal was cancelled.
+    #[topic]
+    pub proposed_admin: Address,
+}
+
 /// Emitted when the contract's WASM is upgraded to a new hash.
 ///
 /// Topics: `new_wasm_hash`
@@ -748,6 +792,22 @@ pub struct AssetResolutionSetEvent {
     pub admin: Address,
     /// Resolution in seconds (0 = cleared, falls back to contract-wide).
     pub resolution: u32,
+}
+
+// --- #1003: Per-asset heartbeat and deviation-threshold metadata ---
+
+/// Emitted when per-asset feed metadata (`max_age`, `deviation_bps`) is set or cleared.
+#[contractevent]
+#[derive(Clone)]
+pub struct AssetFeedMetadataSetEvent {
+    #[topic]
+    pub asset: Address,
+    #[topic]
+    pub admin: Address,
+    /// Heartbeat in seconds (0 = cleared / no heartbeat advertised).
+    pub max_age: u32,
+    /// Deviation threshold in basis points (0 = cleared).
+    pub deviation_bps: u32,
 }
 
 // --- #69: Periodic aggregation trigger ---
@@ -3238,34 +3298,23 @@ pub struct QuorumPinnedEvent {
     pub volatility_bps: u32,
 }
 
-/// Emitted when an admin sets an emergency fallback price with mandatory expiry (#1013).
+/// Warning emitted when a source with **no** `SourceAssets` allow-list entry
+/// submits a price while the `SOURCE_ASSETS` feature flag is enabled (#1027).
 ///
-/// Topics: `asset`, `admin`
+/// The contract intentionally uses an allow-by-default policy for sources
+/// without an explicit `SourceAssets` entry so legacy/unscoped sources remain
+/// operational after another source opts into per-asset scoping. Off-chain
+/// monitors should treat this event as a configuration warning and assign an
+/// explicit allow-list if the source should be restricted.
+///
+/// Topics: `source`, `asset`
 #[contractevent]
 #[derive(Clone)]
-pub struct EmergencyFallbackSetEvent {
-    /// Asset contract address.
+pub struct UnrestrictedSourceSubmissionEvent {
+    /// Address of the source submitting without a `SourceAssets` allow-list.
+    #[topic]
+    pub source: Address,
+    /// Address of the asset for which the price was submitted.
     #[topic]
     pub asset: Address,
-    /// Admin address setting the fallback.
-    #[topic]
-    pub admin: Address,
-    /// Emergency fallback price value.
-    pub price: i128,
-    /// Mandatory Unix expiry timestamp (seconds).
-    pub expires_at: u64,
-}
-
-/// Emitted when an admin clears an emergency fallback price (#1013).
-///
-/// Topics: `asset`, `admin`
-#[contractevent]
-#[derive(Clone)]
-pub struct EmergencyFallbackClearedEvent {
-    /// Asset contract address.
-    #[topic]
-    pub asset: Address,
-    /// Admin address clearing the fallback.
-    #[topic]
-    pub admin: Address,
 }

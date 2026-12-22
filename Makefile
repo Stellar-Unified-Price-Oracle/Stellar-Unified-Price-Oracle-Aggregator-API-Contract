@@ -33,6 +33,7 @@
 #   check-pins         - every dependency pinned exactly, lockfile in sync (#501)
 #   reproducible-build - two clean builds must produce identical WASM (#501)
 #   dr-drill           - disaster recovery restoration evidence drill (#620)
+#   size-report        - per-module WASM size breakdown via twiggy (#996)
 
 # Determinism & Interleaving Suite (#516)
 #
@@ -44,7 +45,7 @@
         check-pins reproducible-build security rpc-gate indexer-trust \
         tx-review-gate redaction-gate trust-boundary source-count-bench \
         endpoint-budgets retention-bench burst-capacity malware-scan \
-        attack-gate fuzz-gate kani-gate size-gate
+        attack-gate fuzz-gate kani-gate size-gate abi-snapshot
 
 all: build test
 
@@ -85,6 +86,11 @@ version-matrix:
 # change to an event's topics, payload, field order or field types.
 event-snapshots:
 	cargo test -p price-oracle --lib event_schema -- --nocapture
+
+# Golden SEP-40 contract interface snapshot (#975). Check only: fails on any
+# drift between the built WASM's interface and the committed snapshot.
+abi-snapshot:
+	./scripts/generate-abi.sh --check
 
 # Deliberate regeneration of the golden event-schema snapshots. CI never runs
 # this: a snapshot is only ever regenerated as a reviewed step, and the diff is
@@ -182,18 +188,37 @@ attack-gate:
 fuzz-gate:
 	./scripts/fuzz-corpus-gate.sh
 
-# #836 WASM size gate: the release artifact must stay under the declared cap.
-# SIZE_BUDGET_BYTES overrides the default (65536 bytes).
+# #836/#990 WASM size gate: the release artifact must stay under the cap
+# declared for the target network in config/network.toml. SIZE_BUDGET_BYTES
+# overrides the configured limit when set.
 size-gate: build
 	@set -eu; \
 	wasm=target/wasm32v1-none/release/price_oracle.wasm; \
-	budget=$${SIZE_BUDGET_BYTES:-65536}; \
+	network=$${NETWORK:-mainnet}; \
+	budget=$${SIZE_BUDGET_BYTES:-$$(python3 -c 'import sys, tomllib; cfg = tomllib.load(open("config/network.toml", "rb")); net = cfg.get(sys.argv[1]); sys.exit("unknown network: " + sys.argv[1]) if net is None else print(net["wasm_size_limit_bytes"])' "$$network")}; \
 	size=$$(wc -c < "$$wasm"); \
-	echo "wasm size: $$size bytes (budget $$budget)"; \
+	echo "wasm size: $$size bytes (budget $$budget, network $$network)"; \
 	if [ "$$size" -gt "$$budget" ]; then \
-		echo "::error::$$wasm is $$size bytes, over the $$budget byte budget"; \
+		echo "::error::$$wasm is $$size bytes, over the $$budget byte budget for $$network"; \
 		exit 1; \
 	fi
+
+# #996 per-module WASM size breakdown via twiggy. Writes a text report to
+# size-artifacts/twiggy.txt (override with SIZE_REPORT). Requires twiggy:
+#   cargo install twiggy --locked
+size-report: build
+	@set -eu; \
+	wasm=target/wasm32v1-none/release/price_oracle.wasm; \
+	report=$${SIZE_REPORT:-size-artifacts/twiggy.txt}; \
+	mkdir -p "$$(dirname "$$report")"; \
+	if ! command -v twiggy >/dev/null 2>&1; then \
+		echo "::error::twiggy not found; install with: cargo install twiggy --locked"; \
+		exit 1; \
+	fi; \
+	{ echo "== twiggy top (shallow) =="; twiggy top -n 50 "$$wasm"; \
+	  echo; echo "== twiggy top (modules) =="; twiggy top -n 50 -f modules "$$wasm"; \
+	} > "$$report"; \
+	echo "size report written to $$report"
 
 # #512 bounded proofs; needs the Kani verifier (KANI_BUDGET_SECONDS, default 1800).
 kani-gate:
@@ -229,12 +254,24 @@ trust-boundary: rpc-gate indexer-trust tx-review-gate redaction-gate
 	python3 -m pytest services/rpc_guard services/indexer services/tx_review \
 		services/evidence_redaction -q
 
+# #1058: the error-code registry is generated from errors.rs. Fails if
+# docs/error-codes.md, docs/errors/REGISTRY.md, docs/errors/registry.json or
+# docs/errors/errors.lock.json are stale, or if codes collide or were renumbered.
+# Regenerate with: python3 scripts/devx/gen_error_registry.py
+error-registry-check:
+	python3 scripts/devx/gen_error_registry.py --check
+
 # #620: disaster recovery restoration evidence drill. Restores a
 # production-shaped off-chain state backup into an isolated environment and
 # records completeness checks (checksums, schema version, reconciled ledger
 # height) before declaring the restore successful.
 dr-drill:
 	python3 -m services.dr_drill.gate --report dr-artifacts/restore-drill.md
+
+# #1056: every script referenced by docs, this Makefile or a workflow must
+# exist on disk. Fails the build on a dangling reference.
+check-scripts:
+	./scripts/check-script-references.sh
 
 # Run clippy linter
 lint:
@@ -252,7 +289,8 @@ BUILD_FLAGS := -p price-oracle --locked --release --target wasm32v1-none
 
 .PHONY: build fmt check watch sep40-conformance interleaving version-matrix \
         event-snapshots event-snapshots-regen conformance ops-check \
-        verify-toolchain verify-lockfile verify-build verify-onchain verify
+        verify-toolchain verify-lockfile verify-build verify-onchain verify \
+        check-scripts
 
 # Production contract verification checklist (#612).
 # Step 1: record the exact toolchain used for the release build.
@@ -289,6 +327,9 @@ verify-onchain:
 
 # Convenience: run the reproducible portion of the checklist.
 verify: verify-toolchain verify-build
+
+# #1056: referenced-script existence check, run before any release step.
+verify: check-scripts
 
 clean:
 	cargo clean

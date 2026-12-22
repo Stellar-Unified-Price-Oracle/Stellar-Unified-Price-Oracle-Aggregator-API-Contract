@@ -75,26 +75,11 @@
         </section>
 
         <section class="panel wide">
-          <h2>Price Chart &amp; Source Breakdown</h2>
-          <div class="row split">
-            <label>
-              Asset address
-              <input id="chartAsset" type="text" placeholder="CDS..." />
-            </label>
-            <label>
-              Indexer API URL (optional)
-              <input id="indexerUrl" type="text" placeholder="https://indexer.example.com/api" />
-            </label>
-          </div>
+          <h2>Reflector Deviation Report</h2>
           <div class="actions">
-            <button id="loadChartBtn" class="primary" type="button">Load chart</button>
+            <button id="loadReflectorReportBtn" class="primary" type="button">Refresh report</button>
           </div>
-          <div id="chartStatus" class="small-output">Enter an asset address and click Load chart to plot aggregate vs. source submissions.</div>
-          <div class="chart-wrap">
-            <svg id="priceChart" viewBox="0 0 860 280" role="img" aria-label="Asset aggregate price and source breakdown chart"></svg>
-          </div>
-          <div id="chartLegend" class="chart-legend"></div>
-          <div id="sourceBreakdown" class="breakdown-table-wrap"></div>
+          <pre id="reflectorReportOutput">Load the report to compare oracle prices against Reflector.</pre>
         </section>
 
         <section class="panel wide">

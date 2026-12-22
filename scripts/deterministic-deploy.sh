@@ -96,14 +96,20 @@ if [[ "$DRY_RUN" == true ]]; then
   exit 0
 fi
 
-# ── Step 3: Deploy with salt ─────────────────────────────────────────────────
+# ── Step 3: Deploy with salt (constructor runs atomically at deploy) ─────────
 echo ""
-echo "[3/4] Deploying contract with salt..."
+echo "[3/4] Deploying contract with salt (constructor initialises atomically)..."
 ACTUAL_ADDRESS=$(stellar contract deploy \
   --wasm-hash "$WASM_HASH" \
   --salt "$SALT" \
   --source "$DEPLOYER" \
-  --network "$NETWORK")
+  --network "$NETWORK" \
+  -- \
+  --admin "$ADMIN" \
+  --min_sources_required 1 \
+  --max_history_length 100 \
+  --decimals "$DECIMALS" \
+  --description "$DESCRIPTION")
 echo "      Actual address:   $ACTUAL_ADDRESS"
 
 # ── Step 4: Verify address match ─────────────────────────────────────────────
@@ -131,14 +137,12 @@ echo " Contract Address: $ACTUAL_ADDRESS"
 echo " Address Match   : YES"
 echo "====================================================="
 echo ""
-echo "Next: Initialize the contract:"
+echo "The contract was initialised atomically by its constructor during deploy."
+echo "No separate initialize call is required (and none is possible)."
+echo ""
+echo "Verify the deployed configuration:"
 echo "  stellar contract invoke \\"
 echo "    --id $ACTUAL_ADDRESS \\"
 echo "    --source $DEPLOYER \\"
 echo "    --network $NETWORK \\"
-echo "    -- initialize \\"
-echo "    --admin $ADMIN \\"
-echo "    --min_sources_required 1 \\"
-echo "    --max_history_length 100 \\"
-echo "    --decimals $DECIMALS \\"
-echo "    --description \"$DESCRIPTION\""
+echo "    -- get_admin"

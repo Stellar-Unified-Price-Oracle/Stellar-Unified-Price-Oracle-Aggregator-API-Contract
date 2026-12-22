@@ -30,6 +30,17 @@ Until the advisory is published, details stay within the private advisory and
 its private fork. Responders do not discuss the report in public issues, pull
 requests, commit messages or chat, and they cite only the advisory ID.
 
+## Deployment security
+
+Contract initialisation is performed atomically at deploy time through the
+Soroban `__constructor` entry point (Protocol 22+), so there is no window
+between deployment and initialisation in which an attacker could claim the
+admin role. The public `initialize` endpoint is no longer used for fresh
+deployments; it is retained only for migrating contracts that were deployed
+before the constructor existed, and it is restricted so it cannot be invoked
+on an already-initialised contract. Deploy scripts and documentation must use
+the constructor path.
+
 ## How this process is verified
 
 `config/security-disclosure.json` records the channel, response owner,
