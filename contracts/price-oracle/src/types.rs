@@ -436,6 +436,10 @@ pub enum DataKey {
     DexPool(Address, Address),
     /// Soroswap pool configuration for an asset pair.
     SoroswapPool(Address, Address),
+    /// Soroswap TWAP adapter configuration for an asset pair.
+    SoroswapTwapConfig(Address, Address),
+    /// Latest Soroswap TWAP reserve snapshot for an asset pair.
+    SoroswapTwapSnapshot(Address, Address),
     /// Aquarius AMM adapter pool for an asset (#859).
     AquariusPool(Address),
     /// Phoenix AMM adapter pool for an asset (#859).
@@ -2883,6 +2887,27 @@ pub struct SoroswapPool {
     pub reserve_b: i128,
     pub fee_bps: u32,
     pub enabled: bool,
+}
+
+/// Soroswap TWAP adapter configuration for a pair.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct SoroswapTwapConfig {
+    pub pool: Address,
+    pub asset_a: Address,
+    pub asset_b: Address,
+    pub min_liquidity: i128,
+    pub enabled: bool,
+}
+
+/// Last reserve snapshot used to calculate a Soroswap TWAP.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct SoroswapTwapSnapshot {
+    pub price_cumulative: i128,
+    pub timestamp: u64,
+    pub reserve_a: i128,
+    pub reserve_b: i128,
 }
 
 // =============================================================================

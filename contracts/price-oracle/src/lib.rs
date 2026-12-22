@@ -247,6 +247,8 @@ mod whitelisting;
 mod wormhole_relay;
 #[allow(dead_code, unused_imports)]
 mod zk_verify;
+#[allow(dead_code, unused_imports)]
+mod soroswap_twap;
 
 // ── Data-quality modules (#491 outlier filter, #492 latency analytics,
 // #493 provenance, #494 disagreement index) ──
@@ -559,6 +561,9 @@ mod twap_tests;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod optimistic_oracle_tests;
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod soroswap_twap_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
@@ -6356,6 +6361,47 @@ impl PriceOracleContract {
     /// Returns `None` if the pool is disabled or unregistered.
     pub fn get_soroswap_price(env: Env, asset_a: Address, asset_b: Address) -> Option<i128> {
         amm::read_soroswap_price(&env, asset_a, asset_b)
+    }
+
+    /// Registers a Soroswap TWAP pair adapter. Admin-only.
+    pub fn soroswap_twap_register(
+        env: Env,
+        asset_a: Address,
+        asset_b: Address,
+        pool: Address,
+        min_liquidity: i128,
+    ) {
+        soroswap_twap::register(&env, asset_a, asset_b, pool, min_liquidity);
+    }
+
+    /// Updates a Soroswap TWAP pair's reserve snapshot.
+    pub fn soroswap_twap_update_snapshot(
+        env: Env,
+        source: Address,
+        asset_a: Address,
+        asset_b: Address,
+    ) {
+        soroswap_twap::update_snapshot(&env, source, asset_a, asset_b);
+    }
+
+    /// Reads the latest computable Soroswap TWAP, if available.
+    pub fn soroswap_twap_get_price(
+        env: Env,
+        asset_a: Address,
+        asset_b: Address,
+    ) -> Option<i128> {
+        soroswap_twap::get_price(&env, asset_a, asset_b)
+    }
+
+    /// Computes and submits the Soroswap TWAP for an oracle asset.
+    pub fn soroswap_twap_submit(
+        env: Env,
+        source: Address,
+        asset: Address,
+        asset_a: Address,
+        asset_b: Address,
+    ) {
+        soroswap_twap::submit(&env, source, asset, asset_a, asset_b);
     }
 
     /// Registers a Stellar DEX pool pair. Admin-only.
