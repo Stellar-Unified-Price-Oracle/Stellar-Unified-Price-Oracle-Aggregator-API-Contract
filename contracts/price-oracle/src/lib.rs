@@ -31,6 +31,9 @@ mod alerting;
 mod alerts;
 #[allow(dead_code, unused_imports)]
 mod amm;
+// #859 — Aquarius / Phoenix Soroban AMM price-source adapters.
+#[allow(dead_code, unused_imports)]
+mod amm_adapters;
 #[allow(dead_code, unused_imports)]
 mod asset_inactivity;
 #[allow(dead_code, unused_imports)]
@@ -569,6 +572,13 @@ mod attack_regression_tests;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod wasm_binary_size_tests;
+
+// #823 — Core suites (SEP-40 conformance + attack-regression pins) run against
+// the compiled release WASM, not only the native build. Gated behind the
+// `wasm-conformance` feature because it needs a pre-built artifact.
+// See docs/wasm-conformance.md.
+#[cfg(all(test, feature = "wasm-conformance"))]
+mod wasm_conformance_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
@@ -8063,3 +8073,7 @@ mod version_matrix_tests;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod key_rotation_rehearsal_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod lastprice_footprint_tests;

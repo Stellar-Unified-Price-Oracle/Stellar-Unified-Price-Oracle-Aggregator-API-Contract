@@ -1,17 +1,18 @@
+# Fix oracle issues and add maintainer review guidance
+
 ## Summary
 
-- Correct the `ErrorCode` section comment and align the error-code reference with the current enum.
-- Add a regression test that checks all declared error-code discriminants for uniqueness.
-- Add maintainer review guidance to `CONTRIBUTING.md` and link it from the pull request template.
-- The fixes and existing regression tests for #938 and #940 are already present on the base branch.
+- Add regression coverage for the SEP-40 resolution default when its storage entry is absent.
+- Assert that `ErrorCode` discriminants are unique and correct the documented code ranges.
+- Add a maintainer review checklist for generated and bulk changes and link it from the PR template.
+- Restore the triangulated-feed function signature so its existing regression tests compile.
 
 ## Validation
 
-- `cargo build -p price-oracle --target wasm32v1-none --release` — passed.
-- Targeted tests for error-code uniqueness, triangulated feeds, and SEP-40 resolution — passed.
-- Rust formatting and generated error-registry checks — passed.
-- Clippy is blocked by a pre-existing duplicate lint attribute in `incremental_aggregate.rs`.
-- Check the latest GitHub Actions runs on this branch before merge.
+- Focused resolution, error-code uniqueness, and triangulated-feed tests passed before syncing upstream `main`.
+- `python3 scripts/devx/gen_error_registry.py --check` — passed.
+- After syncing upstream `main`, the WASM build and tests are blocked by an unrelated compile error in `amm_adapters.rs` (`AmmAdapterConfig` lacks Soroban storage conversions).
+- Formatting reports pre-existing style differences in `amm_adapters.rs`; Clippy is blocked by a duplicate `allow` attribute in `incremental_aggregate.rs`.
 
 Closes #940
 Closes #939

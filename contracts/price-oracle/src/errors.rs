@@ -24,9 +24,10 @@ use soroban_sdk::contracterror;
 /// | 116–118 | Cross-chain asset registry |
 /// | 119–121 | Axelar GMP integration |
 /// | 122–125 | LayerZero integration |
-/// | 156–157 | #484 bound tiers / #485 deferral |
 /// | 159–175 | Storage tiers, auto-renewal, consensus rounds, derived feeds (#246,#289,#397,#478) |
-/// | 180–184 | #486 price corrections (renumbered off the 159–162 collision, see below) |
+/// | 180–184 | Multi-round confirmation (#397) and derived-feed denominator (#478) |
+/// | 185–191 | #484 bounds and #485–#486 deferral / corrections |
+/// | 227–228 | #861 classic asset ↔ SAC mapping |
 #[contracterror]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ErrorCode {
@@ -337,7 +338,13 @@ pub enum ErrorCode {
     /// The supplied diversity thresholds are invalid (e.g. max HHI > 10000).
     InvalidDiversityThresholds = 155,
 
-    // ── 185–191: #484 bound tiers, #485 deferral, #486 corrections ─────────
+    // ── 227–228: #861 classic asset ↔ SAC mapping ───────────────────────────
+    /// The declared classic `code:issuer` does not derive the supplied SAC address.
+    SacAddressMismatch = 227,
+    /// The supplied classic asset code is empty or longer than 12 characters.
+    InvalidAssetCode = 228,
+
+    // ── 185–191: #484 bound tiers, #485 deferral, #486 corrections ──────────
     /// The soft/hard bound ordering supplied for an asset is invalid (#484).
     InvalidBoundOrdering = 185,
     /// The supplied deferral policy is outside its documented bounds (#485).
@@ -501,36 +508,35 @@ pub enum ErrorCode {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     #[test]
     fn error_code_discriminants_are_unique() {
-        let body = include_str!("errors.rs")
-            .split_once("pub enum ErrorCode")
-            .expect("ErrorCode enum")
-            .1
-            .split_once("\n}")
-            .expect("ErrorCode enum closing brace")
-            .0;
-        let codes: std::vec::Vec<u32> = body
-            .lines()
-            .filter_map(|line| {
-                let (name, value) = line.trim().split_once('=')?;
-                if !name
-                    .trim()
-                    .chars()
-                    .all(|character| character.is_ascii_alphanumeric() || character == '_')
-                {
-                    return None;
-                }
-                value.trim().strip_suffix(',')?.parse().ok()
-            })
-            .collect();
-        let unique: std::collections::BTreeSet<_> = codes.iter().copied().collect();
+        let source = include_str!("errors.rs");
+        let body = &source[source
+            .find("pub enum ErrorCode {")
+            .expect("ErrorCode enum is missing")..];
+        let body = &body[..body.find("\n}").expect("ErrorCode enum is unterminated")];
+        let mut codes = BTreeSet::new();
 
-        assert!(!codes.is_empty(), "ErrorCode variants should be parsed");
-        assert_eq!(
-            unique.len(),
-            codes.len(),
-            "ErrorCode discriminants must be unique"
-        );
+        for line in body.lines() {
+            let Some((_, value)) = line
+                .trim()
+                .strip_suffix(',')
+                .and_then(|line| line.split_once('='))
+            else {
+                continue;
+            };
+            let code = value
+                .trim()
+                .parse::<u32>()
+                .expect("ErrorCode discriminants must be numeric");
+            assert!(
+                codes.insert(code),
+                "ErrorCode discriminant {code} is duplicated"
+            );
+        }
+
+        assert!(!codes.is_empty(), "no ErrorCode discriminants were checked");
     }
 }
