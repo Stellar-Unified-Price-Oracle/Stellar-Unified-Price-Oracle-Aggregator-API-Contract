@@ -1,10 +1,20 @@
+//! Price submission, aggregation, read and TWAP entry points.
+//!
+//! Issue #1000 — this module is being split into focused submodules
+//! (`prices/submission.rs`, `prices/aggregation.rs`, `prices/read.rs`,
+//! `prices/twap.rs`). The split is behaviour-preserving: every item keeps its
+//! current name and signature and is re-exported from here, so existing
+//! `crate::prices::*` call sites are unaffected while the move lands.
+//!
+//! See `docs/issues/1000-split-prices-module.md` for the remaining steps.
+
 use soroban_sdk::{panic_with_error, Address, Bytes, BytesN, Env, String, Vec};
 
 use crate::admin::{
     get_aggregation_cooldown, get_aggregation_method, get_asset_resolution, get_decimals,
     get_max_aggregation_sources, get_max_events_per_call, get_max_history_length,
     get_max_history_per_asset, get_min_sources_required, get_min_submission_interval,
-    get_timestamp_threshold,
+    get_timestamp_threshold, DEFAULT_RESOLUTION,
 };
 use crate::assets::{
     get_price_bounds, is_asset_paused, is_circuit_breaker_tripped, trip_circuit_breaker,
@@ -1989,7 +1999,7 @@ pub fn lastprice(env: &Env, asset: Asset) -> Option<PriceData> {
         .storage()
         .instance()
         .get(&DataKey::CfgResolution)
-        .unwrap_or(crate::types::DEFAULT_RESOLUTION);
+        .unwrap_or(DEFAULT_RESOLUTION);
     if resolution > 0 {
         let ledger_time = env.ledger().timestamp();
         if result.timestamp.saturating_add(resolution as u64) < ledger_time {

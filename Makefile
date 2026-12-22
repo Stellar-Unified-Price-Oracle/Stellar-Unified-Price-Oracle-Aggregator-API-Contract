@@ -33,7 +33,7 @@
 #   check-pins         - every dependency pinned exactly, lockfile in sync (#501)
 #   reproducible-build - two clean builds must produce identical WASM (#501)
 #   dr-drill           - disaster recovery restoration evidence drill (#620)
-#   doctor             - verify the devcontainer toolchain is present (#991)
+#   size-report        - per-module WASM size breakdown via twiggy (#996)
 
 # Determinism & Interleaving Suite (#516)
 #
@@ -45,7 +45,7 @@
         check-pins reproducible-build security rpc-gate indexer-trust \
         tx-review-gate redaction-gate trust-boundary source-count-bench \
         endpoint-budgets retention-bench burst-capacity malware-scan \
-        attack-gate fuzz-gate kani-gate size-gate doctor
+        attack-gate fuzz-gate kani-gate size-gate abi-snapshot
 
 all: build test
 
@@ -86,6 +86,11 @@ version-matrix:
 # change to an event's topics, payload, field order or field types.
 event-snapshots:
 	cargo test -p price-oracle --lib event_schema -- --nocapture
+
+# Golden SEP-40 contract interface snapshot (#975). Check only: fails on any
+# drift between the built WASM's interface and the committed snapshot.
+abi-snapshot:
+	./scripts/generate-abi.sh --check
 
 # Deliberate regeneration of the golden event-schema snapshots. CI never runs
 # this: a snapshot is only ever regenerated as a reviewed step, and the diff is
@@ -197,6 +202,23 @@ size-gate: build
 		echo "::error::$$wasm is $$size bytes, over the $$budget byte budget for $$network"; \
 		exit 1; \
 	fi
+
+# #996 per-module WASM size breakdown via twiggy. Writes a text report to
+# size-artifacts/twiggy.txt (override with SIZE_REPORT). Requires twiggy:
+#   cargo install twiggy --locked
+size-report: build
+	@set -eu; \
+	wasm=target/wasm32v1-none/release/price_oracle.wasm; \
+	report=$${SIZE_REPORT:-size-artifacts/twiggy.txt}; \
+	mkdir -p "$$(dirname "$$report")"; \
+	if ! command -v twiggy >/dev/null 2>&1; then \
+		echo "::error::twiggy not found; install with: cargo install twiggy --locked"; \
+		exit 1; \
+	fi; \
+	{ echo "== twiggy top (shallow) =="; twiggy top -n 50 "$$wasm"; \
+	  echo; echo "== twiggy top (modules) =="; twiggy top -n 50 -f modules "$$wasm"; \
+	} > "$$report"; \
+	echo "size report written to $$report"
 
 # #512 bounded proofs; needs the Kani verifier (KANI_BUDGET_SECONDS, default 1800).
 kani-gate:
