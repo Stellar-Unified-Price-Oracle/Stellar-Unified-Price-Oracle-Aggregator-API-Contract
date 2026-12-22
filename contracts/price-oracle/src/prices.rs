@@ -1,3 +1,13 @@
+//! Price submission, aggregation, read and TWAP entry points.
+//!
+//! Issue #1000 — this module is being split into focused submodules
+//! (`prices/submission.rs`, `prices/aggregation.rs`, `prices/read.rs`,
+//! `prices/twap.rs`). The split is behaviour-preserving: every item keeps its
+//! current name and signature and is re-exported from here, so existing
+//! `crate::prices::*` call sites are unaffected while the move lands.
+//!
+//! See `docs/issues/1000-split-prices-module.md` for the remaining steps.
+
 use soroban_sdk::{panic_with_error, Address, Bytes, BytesN, Env, String, Vec};
 
 use crate::admin::{
