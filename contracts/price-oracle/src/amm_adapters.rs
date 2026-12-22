@@ -116,7 +116,11 @@ fn read_reserves(env: &Env, pool: &Address) -> Option<(i128, i128)> {
 /// Applies the #448 minimum-liquidity floor to a reserve pair.
 ///
 /// Returns the quote-side reserve when it clears the floor, `None` otherwise.
-pub fn check_min_liquidity(reserves: (i128, i128), asset_is_a: bool, min_liquidity: i128) -> Option<i128> {
+pub fn check_min_liquidity(
+    reserves: (i128, i128),
+    asset_is_a: bool,
+    min_liquidity: i128,
+) -> Option<i128> {
     let (reserve_a, reserve_b) = reserves;
     if reserve_a <= 0 || reserve_b <= 0 {
         return None;
@@ -159,9 +163,7 @@ pub fn within_deviation(price: i128, reference: i128, max_deviation_bps: u32) ->
     } else {
         reference - price
     };
-    let limit = reference
-        .saturating_mul(max_deviation_bps as i128)
-        / 10_000;
+    let limit = reference.saturating_mul(max_deviation_bps as i128) / 10_000;
     diff <= limit
 }
 

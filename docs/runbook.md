@@ -93,7 +93,7 @@ Response-time commitments referenced below are those in
 **First check:** Establish whether the chain itself is progressing (`oracle_registered_sources_total` still populated?) and whether this is a declared pause — check the announced maintenance schedule in SLA §4.2.
 **Mitigation:** Treat it as a consumer-communication incident first: notify consumer relations so dependent contracts can fail closed. Then apply the RB-01 to RB-03 mitigation for the underlying cause. Do not resume publication from a source whose data cannot be verified against an independent reference.
 **Escalation:** `oracle-oncall` immediately (SLA §5 P0: 30 min first response, 2 h resolution target); `oracle-secondary` at 10 min; `security` if an unauthorised pause or admin event appears in the timeline.
-**Resolution:** Fresh aggregates flowing again, consumers notified, and the incident handed to the postmortem process in [`docs/incident-management/README.md`](incident-management/README.md) — a P0 of this length always requires one.
+**Resolution:** Fresh aggregates flowing again, consumers notified, and the incident handed to the postmortem process in [`docs/incident-management/`](incident-management/) — a P0 of this length always requires one.
 **Owner:** `oracle-oncall`
 **Review cadence:** Quarterly.
 
@@ -126,7 +126,7 @@ Response-time commitments referenced below are those in
 **First check:** Identify the ledger and the new admin, and compare against the change log. One `AdminChanged` is an incident even if prices look fine.
 **Mitigation:** If unauthorised, rotate to a fresh key immediately with `set_admin` while the current admin is still usable, then audit every governance action the address performed (`SourceAdded`, `AssetUnregistered`, `ContractUpgraded`, pause).
 **Escalation:** `security` immediately, with `oracle-oncall` as the second responder. Escalate to `governance` only for the legitimate-rotation path.
-**Resolution:** The admin set is verified correct, all unauthorised changes are reversed, and a postmortem is filed in [`docs/incident-management/`](incident-management/README.md).
+**Resolution:** The admin set is verified correct, all unauthorised changes are reversed, and a postmortem is filed in [`docs/incident-management/`](incident-management/).
 **Owner:** `security`
 **Review cadence:** Quarterly.
 
@@ -201,7 +201,7 @@ Quarterly review is a calendar task, not a suggestion: each owner re-runs the en
 
 ## Game-day drill
 
-The runbook is exercised, not just written. The drill runs a [disaster-recovery scenario](./disaster-recovery.md) against a testnet deployment with a simulated source outage, and its record lives next to the postmortems it produces in [`docs/incident-management/`](incident-management/README.md). A drill must:
+The runbook is exercised, not just written. The drill runs a [disaster-recovery scenario](./disaster-recovery.md) against a testnet deployment with a simulated source outage, and its record lives next to the postmortems it produces in [`docs/incident-management/`](incident-management/). A drill must:
 
 1. Page at least one P0 and one P1 entry from this runbook.
 2. Follow the *first check* and *mitigation* verbatim and record every step that did not work as written.

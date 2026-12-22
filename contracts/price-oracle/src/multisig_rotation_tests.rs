@@ -374,107 +374,107 @@ fn recovery_path_is_reachable_after_any_rotation() {
     advance_to(&e, 50 + delay + 1, 2_000);
     c.recovery_execute();
 
-    #[test]
-    fn rotation_cannot_lock_out_the_admin() {
-        let e = Env::default();
-        let (c, admin) = setup_contract_named(&e, "lockout");
-
-        // The admin is not a signer and does not need to be: it can still rotate
-        // and still execute as an authority.
-        let sole = Address::generate(&e);
-        let mut gov = Vec::new(&e);
-        gov.push_back(sole.clone());
-        c.ms_set_governors(&gov, &1);
-
-        assert_eq!(c.get_admin_address(), admin);
-        let op = c.ms_propose_operation(&sole, &0u32, &empty_op(&e));
-        c.ms_approve_operation(&sole, &op);
-        advance_to(&e, 100, 1_000);
-        assert!(c.try_ms_execute_operation(&admin, &op).is_ok());
-    }
-
-    // ---------------------------------------------------------------------------
-    // Invariant 5: rotations are evented with both sets
-    // ---------------------------------------------------------------------------
-
-    #[test]
-    fn rotation_is_evented() {
-        let e = Env::default();
-        let (_c, _admin, _gov) = with_governors(&e, 3, 2);
-        assert!(
-            has_event(&e, "ms_governors_updated_event"),
-            "a rotation must be evented"
-        );
-    }
-
-    #[test]
-    fn rotation_emits_an_event_carrying_the_old_and_new_sets() {
-        let e = Env::default();
-        let (c, _admin, _gov) = with_governors(&e, 3, 2);
-
-        // Capture the event count before the rotation so only new events are
-        // inspected.
-        let before = e.events().all().events().len();
-        let kept = c.ms_get_governors();
-        let mut next = Vec::new(&e);
-        next.push_back(kept.get_unchecked(0));
-        next.push_back(kept.get_unchecked(2));
-        c.ms_set_governors(&next, &1);
-
-        let all = e.events().all().events().to_vec();
-        assert!(
-            all.len() > before,
-            "the rotation must emit at least one event"
-        );
-
-        let saw_rotation = all
-            .iter()
-            .skip(before)
-            .any(|ev| is_event(ev, "ms_governors_rotated_event"));
-        assert!(
-            saw_rotation,
-            "the signer-set rotation must emit ms_governors_rotated_event, which \
-         carries the old and the new signer sets so the signer history is \
-         reconstructible from the event stream alone"
-        );
-    }
-
-    // ---------------------------------------------------------------------------
-    // The rotation entrypoint itself is admin-gated
-    // ---------------------------------------------------------------------------
-
-    #[test]
-    fn rotation_requires_admin_authority() {
-        let e = Env::default();
-        let (c, _admin, _gov) = with_governors(&e, 3, 2);
-
-        // Only the admin's authorization satisfies the rotation guard. Mocking
-        // auth for somebody else must leave the call unauthorized.
-        let impostor = Address::generate(&e);
-        let mut next = Vec::new(&e);
-        next.push_back(impostor.clone());
-
-        e.mock_auths(&[MockAuth {
-            address: &impostor,
-            invoke: &MockAuthInvoke {
-                contract: &c.address,
-                fn_name: "ms_set_governors",
-                args: (next.clone(), 1u32).into_val(&e),
-                sub_invokes: &[],
-            },
-        }]);
-
-        assert!(
-            c.try_ms_set_governors(&next, &1).is_err(),
-            "a non-admin must not be able to rewrite the signer set"
-        );
-        assert_eq!(c.ms_get_governors().len(), 3);
-    }
-
     assert_eq!(c.get_admin_address(), new_admin);
     assert_eq!(
         c.ms_get_governors().len(),
         1,
         "recovery replaces the admin, not the signer set"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Invariant 5: rotations are evented with both sets
+// ---------------------------------------------------------------------------
+
+#[test]
+fn rotation_is_evented() {
+    let e = Env::default();
+    let (_c, _admin, _gov) = with_governors(&e, 3, 2);
+    assert!(
+        has_event(&e, "ms_governors_updated_event"),
+        "a rotation must be evented"
+    );
+}
+
+#[test]
+fn rotation_emits_an_event_carrying_the_old_and_new_sets() {
+    let e = Env::default();
+    let (c, _admin, _gov) = with_governors(&e, 3, 2);
+
+    // Capture the event count before the rotation so only new events are
+    // inspected.
+    let before = e.events().all().events().len();
+    let kept = c.ms_get_governors();
+    let mut next = Vec::new(&e);
+    next.push_back(kept.get_unchecked(0));
+    next.push_back(kept.get_unchecked(2));
+    c.ms_set_governors(&next, &1);
+
+    let all = e.events().all().events().to_vec();
+    assert!(
+        all.len() > before,
+        "the rotation must emit at least one event"
+    );
+
+    let saw_rotation = all
+        .iter()
+        .skip(before)
+        .any(|ev| is_event(ev, "ms_governors_rotated_event"));
+    assert!(
+        saw_rotation,
+        "the signer-set rotation must emit ms_governors_rotated_event, which \
+         carries the old and the new signer sets so the signer history is \
+         reconstructible from the event stream alone"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// The rotation entrypoint itself is admin-gated
+// ---------------------------------------------------------------------------
+
+#[test]
+fn rotation_requires_admin_authority() {
+    let e = Env::default();
+    let (c, _admin, _gov) = with_governors(&e, 3, 2);
+
+    // Only the admin's authorization satisfies the rotation guard. Mocking
+    // auth for somebody else must leave the call unauthorized.
+    let impostor = Address::generate(&e);
+    let mut next = Vec::new(&e);
+    next.push_back(impostor.clone());
+
+    e.mock_auths(&[MockAuth {
+        address: &impostor,
+        invoke: &MockAuthInvoke {
+            contract: &c.address,
+            fn_name: "ms_set_governors",
+            args: (next.clone(), 1u32).into_val(&e),
+            sub_invokes: &[],
+        },
+    }]);
+
+    assert!(
+        c.try_ms_set_governors(&next, &1).is_err(),
+        "a non-admin must not be able to rewrite the signer set"
+    );
+    assert_eq!(c.ms_get_governors().len(), 3);
+}
+
+#[test]
+fn rotation_cannot_lock_out_the_admin() {
+    let e = Env::default();
+    let (c, admin) = setup_contract_named(&e, "lockout");
+
+    // The admin is not a signer and does not need to be: it can still rotate
+    // and still execute as an authority.
+    let sole = Address::generate(&e);
+    let mut gov = Vec::new(&e);
+    gov.push_back(sole.clone());
+    c.ms_set_governors(&gov, &1);
+
+    assert_eq!(c.get_admin_address(), admin);
+    let op = c.ms_propose_operation(&sole, &0u32, &empty_op(&e));
+    c.ms_approve_operation(&sole, &op);
+    advance_to(&e, 100, 1_000);
+    assert!(c.try_ms_execute_operation(&admin, &op).is_ok());
 }

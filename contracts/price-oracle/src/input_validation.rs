@@ -375,3 +375,31 @@ pub fn validate_string_vec(
         validate_string(env, endpoint, parameter, &values.get_unchecked(i));
     }
 }
+
+// ────────────────────────────────────────────────────────────────────────────
+// Resolution alignment (#1046)
+// ────────────────────────────────────────────────────────────────────────────
+
+/// Normalises `timestamp` down to the nearest multiple of `resolution`.
+///
+/// SEP-40 consumers query `price(asset, timestamp)` at resolution boundaries,
+/// so a source timestamp that is not a multiple of the configured resolution
+/// would create a history entry that `price()` can never return exactly.
+/// Submissions are therefore **normalised** (rounded down) rather than
+/// rejected: the observation is still recorded, at the boundary that precedes
+/// it, and every stored history/aggregate timestamp is a multiple of the
+/// resolution.
+///
+/// A `resolution` of zero is treated as "no alignment" and returns `timestamp`
+/// unchanged; callers validate the resolution separately.
+pub fn align_timestamp(timestamp: u64, resolution: u64) -> u64 {
+    if resolution == 0 {
+        return timestamp;
+    }
+    timestamp - (timestamp % resolution)
+}
+
+/// True when `timestamp` already sits on a `resolution` boundary.
+pub fn is_aligned(timestamp: u64, resolution: u64) -> bool {
+    resolution == 0 || timestamp % resolution == 0
+}
