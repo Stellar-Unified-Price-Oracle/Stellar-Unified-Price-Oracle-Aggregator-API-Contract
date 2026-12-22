@@ -38,14 +38,16 @@
 //! happened to iterate first" and **not** "whichever submission is newest" —
 //! both of those would make the value depend on arrival order.
 //!
-//! ## Why `lo + (hi - lo) / 2` and not `(lo + hi) / 2`
+//! ## Why `(lo >> 1) + (hi >> 1) + (lo & hi & 1)` and not `(lo + hi) / 2` or `lo + (hi - lo) / 2`
 //!
 //! `(lo + hi) / 2` overflows `i128` for two large prices of the same sign, and
 //! it rounds toward zero, which for a negative pair would round *up* — the
 //! opposite of the documented lower-of-two tie-break. `lo + (hi - lo) / 2`
-//! has neither defect: the subtraction cannot overflow because `hi >= lo`
-//! makes the gap non-negative and bounded by the `i128` range the two values
-//! already span, and the floor is the rule itself.
+//! avoids same-sign overflow, but `hi - lo` still overflows when `lo < 0 < hi`
+//! with large magnitudes (e.g. `i128::MIN` and `i128::MAX`). The bitwise floor
+//! midpoint `(lo >> 1) + (hi >> 1) + (lo & hi & 1)` cannot overflow for any
+//! `(lo, hi)` pair in `i128::MIN..=i128::MAX` and always floors toward `-∞`
+//! (#1032).
 //!
 //! ## Stability across source removal
 //!
@@ -78,7 +80,7 @@ pub fn canonical_median(values: &Vec<i128>) -> i128 {
     }
     let lo = sorted.get_unchecked(n / 2 - 1);
     let hi = sorted.get_unchecked(n / 2);
-    lo + (hi - lo) / 2
+    (lo >> 1) + (hi >> 1) + (lo & hi & 1)
 }
 
 /// Sorts `values` ascending, in place, by insertion sort.

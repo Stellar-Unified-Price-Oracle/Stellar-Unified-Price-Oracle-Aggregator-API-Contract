@@ -3297,3 +3297,24 @@ pub struct QuorumPinnedEvent {
     /// The volatility estimate, in basis points, behind the bucket.
     pub volatility_bps: u32,
 }
+
+/// Warning emitted when a source with **no** `SourceAssets` allow-list entry
+/// submits a price while the `SOURCE_ASSETS` feature flag is enabled (#1027).
+///
+/// The contract intentionally uses an allow-by-default policy for sources
+/// without an explicit `SourceAssets` entry so legacy/unscoped sources remain
+/// operational after another source opts into per-asset scoping. Off-chain
+/// monitors should treat this event as a configuration warning and assign an
+/// explicit allow-list if the source should be restricted.
+///
+/// Topics: `source`, `asset`
+#[contractevent]
+#[derive(Clone)]
+pub struct UnrestrictedSourceSubmissionEvent {
+    /// Address of the source submitting without a `SourceAssets` allow-list.
+    #[topic]
+    pub source: Address,
+    /// Address of the asset for which the price was submitted.
+    #[topic]
+    pub asset: Address,
+}

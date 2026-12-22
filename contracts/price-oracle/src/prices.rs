@@ -1889,6 +1889,11 @@ pub fn get_aggregate_with_version(
     crate::types::VersionedAggregatePrice { aggregate, version }
 }
 
+/// Returns the latest aggregate price alongside its dispersion in basis points.
+///
+/// A confidence value of [`crate::storage::CONFIDENCE_UNKNOWN`] (`u32::MAX`)
+/// indicates that confidence could not be computed (e.g. empty submission set
+/// or non-positive mean) and must **not** be treated as `0` bps (#1026).
 pub fn get_price_with_confidence(env: &Env, asset: Address) -> Option<(AggregatePrice, u32)> {
     let aggregate = get_price(env, asset.clone(), 0)?;
 

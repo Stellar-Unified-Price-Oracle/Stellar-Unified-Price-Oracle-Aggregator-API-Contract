@@ -410,6 +410,33 @@ fn test_get_price_with_confidence_tracks_source_dispersion() {
 }
 
 #[test]
+fn test_compute_confidence_bps_unknown_for_empty_and_non_positive_mean() {
+    let e = Env::default();
+
+    let empty: Vec<i128> = Vec::new(&e);
+    assert_eq!(
+        crate::storage::compute_confidence_bps(&empty),
+        crate::storage::CONFIDENCE_UNKNOWN
+    );
+
+    let mut zeros: Vec<i128> = Vec::new(&e);
+    zeros.push_back(0i128);
+    zeros.push_back(0i128);
+    assert_eq!(
+        crate::storage::compute_confidence_bps(&zeros),
+        crate::storage::CONFIDENCE_UNKNOWN
+    );
+
+    let mut negatives: Vec<i128> = Vec::new(&e);
+    negatives.push_back(-100i128);
+    negatives.push_back(-200i128);
+    assert_eq!(
+        crate::storage::compute_confidence_bps(&negatives),
+        crate::storage::CONFIDENCE_UNKNOWN
+    );
+}
+
+#[test]
 #[should_panic(expected = "Error(Contract, #0)")]
 fn test_submit_price_unauthorized_source() {
     let e = Env::default();
@@ -2855,6 +2882,38 @@ fn test_source_asset_binding_enforced() {
     assert!(client
         .try_submit_price(&source, &asset2, &100i128, &1000u64)
         .is_err());
+}
+
+#[test]
+fn test_source_without_allowlist_allowed_with_warning_event_when_flag_on() {
+    use soroban_sdk::testutils::Events;
+
+    let e = Env::default();
+    ledger_default(&e, 100, 1000);
+    let (client, _) = setup_contract(&e);
+    client.set_min_sources_required(&1u32);
+
+    let scoped_source = Address::generate(&e);
+    let unscoped_source = register_test_source(&e, &client, "Unscoped");
+    let asset1 = register_test_asset(&e, &client);
+    let asset2 = register_test_asset(&e, &client);
+
+    // Enable SOURCE_ASSETS by registering a scoped source with an allow-list.
+    let mut assets = Vec::new(&e);
+    assets.push_back(asset1.clone());
+    client.add_source_with_assets(&scoped_source, &String::from_str(&e, "Scoped"), &assets);
+
+    // Scoped source is denied for unlisted asset2.
+    assert!(client
+        .try_submit_price(&scoped_source, &asset2, &100i128, &1000u64)
+        .is_err());
+
+    // Unscoped source (no SourceAssets entry) is allowed by default and emits
+    // UnrestrictedSourceSubmissionEvent as a warning.
+    let events_before = e.events().all().len();
+    client.submit_price(&unscoped_source, &asset2, &100i128, &1000u64);
+    let events_after = e.events().all();
+    assert!(events_after.len() > events_before);
 }
 
 #[test]

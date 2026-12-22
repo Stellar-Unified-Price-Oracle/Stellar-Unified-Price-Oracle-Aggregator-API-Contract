@@ -155,7 +155,8 @@ pub fn median_core(prices: &[i128]) -> i128 {
                         a = v;
                     }
                 }
-                a + (b - a) / 2
+                // Overflow-free floor midpoint across the full `i128` range (#1032).
+                (a >> 1) + (b >> 1) + (a & b & 1)
             }
         }
     }

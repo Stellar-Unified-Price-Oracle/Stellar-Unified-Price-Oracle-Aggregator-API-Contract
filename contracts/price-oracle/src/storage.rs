@@ -70,6 +70,17 @@ pub fn check_registered_asset(env: &Env, asset: &Address) {
         .extend_ttl(&index_key, LEDGER_THRESHOLD, LEDGER_BUMP);
 }
 
+/// Enforces per-source asset allow-lists when the `SOURCE_ASSETS` feature flag
+/// is enabled.
+///
+/// **Default policy (allow-by-default, #1027):** If a source has an explicit
+/// `SourceAssets` entry, it may only submit for assets listed there (otherwise
+/// this panics with [`ErrorCode::NotAuthorized`]). If a source has **no**
+/// `SourceAssets` entry while `SOURCE_ASSETS` is enabled, it is intentionally
+/// allowed to submit for any registered asset — preserving backwards
+/// compatibility for legacy/unscoped sources — and a warning event
+/// ([`crate::events::UnrestrictedSourceSubmissionEvent`]) is emitted so
+/// operators can detect unconfigured sources.
 pub fn check_source_asset(env: &Env, source: &Address, asset: &Address) {
     if !crate::feature_flags::on(env, crate::feature_flags::SOURCE_ASSETS) {
         return;
@@ -86,6 +97,12 @@ pub fn check_source_asset(env: &Env, source: &Address, asset: &Address) {
             }
         }
         panic_with_error!(env, ErrorCode::NotAuthorized);
+    } else {
+        crate::events::UnrestrictedSourceSubmissionEvent {
+            source: source.clone(),
+            asset: asset.clone(),
+        }
+        .publish(env);
     }
 }
 
@@ -508,17 +525,32 @@ pub fn compute_stddev(prices: &soroban_sdk::Vec<i128>) -> u128 {
     integer_sqrt_u128(variance)
 }
 
+/// Sentinel value returned by [`compute_confidence_bps`] (and surfaced by
+/// `get_price_with_confidence`) when confidence cannot be computed — e.g. for
+/// an empty price set or a non-positive mean (#1026).
+///
+/// Using `u32::MAX` instead of `0` prevents consumers from misreading an
+/// unknown confidence score as "perfect confidence" (0 bps dispersion).
+pub const CONFIDENCE_UNKNOWN: u32 = u32::MAX;
+
+/// Computes the coefficient of variation of `prices` in basis points
+/// (`stddev * 10_000 / mean`).
+///
+/// Returns [`CONFIDENCE_UNKNOWN`] (`u32::MAX`) when `prices` is empty or the
+/// mean is non-positive (`mean <= 0`), so consumers cannot mistake an unknown
+/// dispersion for `0` bps (perfect confidence). Valid computed values are
+/// clamped to `u32::MAX - 1` so the sentinel remains unambiguous.
 pub fn compute_confidence_bps(prices: &soroban_sdk::Vec<i128>) -> u32 {
     let n = prices.len();
     if n == 0 {
-        return 0;
+        return CONFIDENCE_UNKNOWN;
     }
 
     let Some(mean) = compute_mean(prices) else {
         return 0;
     };
     if mean <= 0 {
-        return 0;
+        return CONFIDENCE_UNKNOWN;
     }
 
     // 128-bit arithmetic throughout: stddev * 10_000 / mean, no truncation.
