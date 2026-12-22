@@ -2016,6 +2016,67 @@ pub fn lastprice(env: &Env, asset: Asset) -> Option<PriceData> {
     })
 }
 
+/// Latest price for `asset`, failing with a typed error when it is stale (#1004).
+///
+/// Unlike [`lastprice`], which silently returns `None` for a stale aggregate,
+/// this endpoint distinguishes "no price" from "price too old" by panicking
+/// with [`ErrorCode::StalePrice`] when the stored aggregate is older than
+/// `max_age` seconds.
+///
+/// # Errors
+///
+/// * [`ErrorCode::AssetNotFound`] — non-`Stellar` asset, unregistered asset, or
+///   no positive aggregate stored.
+/// * [`ErrorCode::StalePrice`] — the stored aggregate is older than `max_age`.
+pub fn lastprice_checked(env: &Env, asset: Asset, max_age: u64) -> PriceData {
+    let addr = match asset {
+        Asset::Stellar(a) => a,
+        Asset::Other(_) => panic_with_error!(env, ErrorCode::AssetNotFound),
+    };
+    let agg_key = DataKey::Aggregate(addr);
+    let result: AggregatePrice = match env.storage().persistent().get(&agg_key) {
+        Some(r) => r,
+        None => panic_with_error!(env, ErrorCode::AssetNotFound),
+    };
+    // #453: v2 migration writes a zero placeholder for unpriced assets; never serve it.
+    if result.price <= 0 {
+        panic_with_error!(env, ErrorCode::AssetNotFound);
+    }
+    let ledger_time = env.ledger().timestamp();
+    if result.timestamp.saturating_add(max_age) < ledger_time {
+        panic_with_error!(env, ErrorCode::StalePrice);
+    }
+    env.storage()
+        .persistent()
+        .extend_ttl(&agg_key, LEDGER_THRESHOLD, LEDGER_BUMP);
+    PriceData {
+        price: result.price,
+        timestamp: result.timestamp,
+        last_updated: env.ledger().sequence(),
+    }
+}
+
+/// Maximum number of assets accepted by [`lastprices`].
+pub const MAX_LASTPRICES_BATCH: u32 = 50;
+
+/// Batched variant of [`lastprice`]: returns the latest price for each asset in
+/// `assets`, in the same order. Assets with no fresh price yield `None`.
+///
+/// # Errors
+///
+/// * [`ErrorCode::InvalidConfiguration`] — if `assets.len()` exceeds
+///   [`MAX_LASTPRICES_BATCH`].
+pub fn lastprices(env: &Env, assets: Vec<Asset>) -> Vec<Option<PriceData>> {
+    if assets.len() > MAX_LASTPRICES_BATCH {
+        panic_with_error!(env, ErrorCode::InvalidConfiguration);
+    }
+    let mut out: Vec<Option<PriceData>> = Vec::new(env);
+    for i in 0..assets.len() {
+        out.push_back(lastprice(env, assets.get_unchecked(i)));
+    }
+    out
+}
+
 pub fn price(env: &Env, asset: Asset, timestamp: u64) -> Option<PriceData> {
     let addr = match asset {
         Asset::Stellar(a) => a,
