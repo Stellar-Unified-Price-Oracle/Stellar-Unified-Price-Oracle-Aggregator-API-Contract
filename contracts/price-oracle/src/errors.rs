@@ -504,6 +504,8 @@ pub enum ErrorCode {
     EmergencyRatificationExpired = 225,
     /// An input argument is malformed or out of range.
     InvalidInput = 226,
+    /// Pyth attestation feed identifier does not match the asset mapping.
+    FeedIdMismatch = 229,
 }
 
 #[cfg(test)]

@@ -436,6 +436,10 @@ pub enum DataKey {
     DexPool(Address, Address),
     /// Soroswap pool configuration for an asset pair.
     SoroswapPool(Address, Address),
+    /// Pyth feed mapping keyed by oracle asset.
+    PythFeedMapping(Address),
+    /// Global Pyth adapter configuration.
+    PythAdapterConfig,
     /// Aquarius AMM adapter pool for an asset (#859).
     AquariusPool(Address),
     /// Phoenix AMM adapter pool for an asset (#859).
@@ -2883,6 +2887,35 @@ pub struct SoroswapPool {
     pub reserve_b: i128,
     pub fee_bps: u32,
     pub enabled: bool,
+}
+
+/// Pyth feed mapping for an oracle asset.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct PythFeedMapping {
+    pub feed_id: BytesN<32>,
+    pub oracle_decimals: u32,
+    pub enabled: bool,
+    pub max_confidence_bps: u32,
+}
+
+/// Global Pyth adapter policy.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct PythAdapterConfig {
+    pub max_staleness_secs: u64,
+    pub enabled: bool,
+}
+
+/// Pyth price attestation submitted by a permissioned relayer.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct PythPriceAttestation {
+    pub feed_id: BytesN<32>,
+    pub price: i128,
+    pub conf: u64,
+    pub expo: i32,
+    pub publish_time: u64,
 }
 
 // =============================================================================
