@@ -311,7 +311,8 @@ pub fn get_ratio_feed(env: &Env, base: Address, quote: Address) -> DerivedFeed {
     compute_derived_feed(env, DerivedFeedKind::Ratio, base, quote, None)
 }
 
-/// Returns the triangulated cross-rate `base / pivot * pivot / quote`.pub fn get_triangulated_feed(
+/// Returns the triangulated cross-rate `base / pivot * pivot / quote`.
+pub fn get_triangulated_feed(
     env: &Env,
     base: Address,
     pivot: Address,
