@@ -940,6 +940,18 @@ pub struct AggregationMethodChangedEvent {
     pub new_method: u32,
 }
 
+/// Emitted when an admin sets or clears an asset-specific aggregation method.
+#[contractevent]
+#[derive(Clone)]
+pub struct AssetAggregationMethodChangedEvent {
+    #[topic]
+    pub admin: Address,
+    #[topic]
+    pub asset: Address,
+    pub old_method: Option<u32>,
+    pub new_method: Option<u32>,
+}
+
 /// Emitted when an approved relayer successfully submits a price on behalf of a source.
 ///
 /// Topics: `asset`, `source`, `relayer`
@@ -1247,6 +1259,17 @@ pub struct SourceBondConfigChangedEvent {
     #[topic]
     pub admin: Address,
     pub amount: i128,
+}
+
+/// Emitted when an admin configures an explicit aggregation weight for a source.
+#[contractevent]
+#[derive(Clone)]
+pub struct SourceWeightChangedEvent {
+    #[topic]
+    pub admin: Address,
+    #[topic]
+    pub source: Address,
+    pub weight: u32,
 }
 
 /// Emitted when a source deposits its liveness bond.

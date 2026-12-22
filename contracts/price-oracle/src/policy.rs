@@ -120,6 +120,10 @@ pub fn effective_policy(env: &Env, asset: &Address) -> EffectivePolicy {
             }
         }
     }
+    if let Some(method) = crate::admin::get_asset_aggregation_method(env, asset) {
+        out.method = method;
+        out.method_layer = LAYER_ASSET;
+    }
     out
 }
 

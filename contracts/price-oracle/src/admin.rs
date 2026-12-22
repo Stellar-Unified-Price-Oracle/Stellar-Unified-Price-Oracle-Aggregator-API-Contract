@@ -719,14 +719,59 @@ pub fn get_aggregation_method(env: &Env) -> u32 {
         .unwrap_or(AggregationMethod::Median as u32)
 }
 
+/// Returns the aggregation method explicitly configured for `asset`.
+/// Absent means the asset inherits from its class or the global default.
+pub fn get_asset_aggregation_method(env: &Env, asset: &Address) -> Option<u32> {
+    let key = DataKey::AssetAggregationMethod(asset.clone());
+    let method = env.storage().persistent().get(&key);
+    if method.is_some() {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, LEDGER_THRESHOLD, LEDGER_BUMP);
+    }
+    method
+}
+
+/// Sets or clears an asset-specific aggregation method. Admin-only.
+pub fn set_asset_aggregation_method(env: &Env, asset: &Address, method: Option<u32>) {
+    let admin = get_admin(env);
+    admin.require_auth();
+    crate::storage::check_registered_asset(env, asset);
+    if let Some(value) = method {
+        if value > 4 {
+            panic_with_error!(env, ErrorCode::InvalidConfiguration);
+        }
+    }
+    let old_method = get_asset_aggregation_method(env, asset);
+    let key = DataKey::AssetAggregationMethod(asset.clone());
+    match method {
+        Some(value) => {
+            env.storage().persistent().set(&key, &value);
+            env.storage()
+                .persistent()
+                .extend_ttl(&key, LEDGER_THRESHOLD, LEDGER_BUMP);
+        }
+        None => {
+            env.storage().persistent().remove(&key);
+        }
+    }
+    crate::events::AssetAggregationMethodChangedEvent {
+        admin,
+        asset: asset.clone(),
+        old_method,
+        new_method: method,
+    }
+    .publish(env);
+}
+
 /// Set the active aggregation method. Admin-only.
 ///
 /// # Valid values
 /// * `0` — `Median` (default)
 /// * `1` — `Mean`
 /// * `2` — `TrimmedMean`
-/// * `3` — `WeightedMedian`
-/// * `4` — freshness-weighted median
+/// * `3` — `VWAP`
+/// * `4` — source-weighted median
 pub fn set_aggregation_method(env: &Env, method: u32) {
     let admin = get_admin(env);
     admin.require_auth();

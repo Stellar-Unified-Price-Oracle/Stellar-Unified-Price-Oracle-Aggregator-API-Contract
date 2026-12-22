@@ -237,6 +237,13 @@ fn aggregate_prices(env: &Env, asset: &Address, prices: &Vec<i128>, volumes: &Ve
         1 => compute_mean(prices),
         2 => compute_trimmed_mean(prices, 10),
         3 => compute_vwap(prices, volumes),
+        4 => {
+            let mut weights = Vec::new(env);
+            for _ in 0..prices.len() {
+                weights.push_back(1i128);
+            }
+            compute_weighted_median(prices, &weights)
+        }
         _ => compute_median(prices),
     }
 }
@@ -907,8 +914,20 @@ fn aggregate_asset_mode(
         // publication without duplicating the ~200 lines that follow.
         'publish: {
             let raw_median = if policy.method == 4 && read_bft_fault_tolerance(env) == 0 {
-                let weights = crate::freshness_weight::capped(env, &valid_weights);
-                let weighted = crate::freshness_weight::aggregate(&valid_prices, &weights);
+                let mut source_weights: Vec<u32> = Vec::new(env);
+                for i in 0..valid_sources.len() {
+                    source_weights.push_back(crate::sources::get_weighted_median_source_weight(
+                        env,
+                        valid_sources.get_unchecked(i),
+                    ));
+                }
+                let weights = crate::freshness_weight::capped(env, &source_weights);
+                let mut weighted_weights: Vec<i128> = Vec::new(env);
+                for i in 0..weights.len() {
+                    weighted_weights.push_back(weights.get_unchecked(i) as i128);
+                }
+                let weighted =
+                    crate::storage::compute_weighted_median(&valid_prices, &weighted_weights);
                 crate::events::WeightedAggregationEvent {
                     asset: asset.clone(),
                     raw_median: compute_median(&valid_prices),
@@ -1056,7 +1075,18 @@ fn aggregate_asset_mode(
             // All three read `valid_prices` *after* the robust pre-filter, so the
             // latency accounting, the provenance record and the disagreement index
             // all describe exactly the submissions the aggregate was built from.
-            let round_weights = crate::freshness_weight::capped(env, &valid_weights);
+            let round_weights = if policy.method == 4 {
+                let mut source_weights: Vec<u32> = Vec::new(env);
+                for i in 0..valid_sources.len() {
+                    source_weights.push_back(crate::sources::get_weighted_median_source_weight(
+                        env,
+                        valid_sources.get_unchecked(i),
+                    ));
+                }
+                crate::freshness_weight::capped(env, &source_weights)
+            } else {
+                crate::freshness_weight::capped(env, &valid_weights)
+            };
             let influence = crate::influence_cap::influence_bps(env, &round_weights);
             // Deferral is measured from the previous publication of this asset,
             // so a deferred aggregate is not charged to the sources.

@@ -1930,7 +1930,8 @@ impl PriceOracleContract {
     /// | `0` | **Median** (default) — O(n) quickselect, resistant to outliers |
     /// | `1` | **Mean** — arithmetic average of all prices |
     /// | `2` | **TrimmedMean** — mean after removing top/bottom 10% |
-    /// | `3` | **WeightedMedian** — median weighted by source reputation scores |
+    /// | `3` | **VWAP** — volume-weighted average |
+    /// | `4` | **WeightedMedian** — median weighted by source stake/reputation |
     ///
     /// Emits `AggregationMethodChangedEvent`.
     pub fn set_aggregation_method(env: Env, method: u32) {
@@ -1943,6 +1944,19 @@ impl PriceOracleContract {
     /// * `0` = Median, `1` = Mean, `2` = TrimmedMean, `3` = WeightedMedian
     pub fn get_aggregation_method(env: Env) -> u32 {
         admin::get_aggregation_method(&env)
+    }
+
+    /// Sets or clears the aggregation method for one registered asset.
+    /// Pass `None` to inherit the effective class/global method.
+    pub fn set_asset_aggregation_method(env: Env, asset: Address, method: Option<u32>) {
+        reentrancy::enter(&env);
+        admin::set_asset_aggregation_method(&env, &asset, method);
+        reentrancy::exit(&env);
+    }
+
+    /// Returns the asset's explicit aggregation method override, if configured.
+    pub fn get_asset_aggregation_method(env: Env, asset: Address) -> Option<u32> {
+        admin::get_asset_aggregation_method(&env, &asset)
     }
 
     /// Returns the newest retained core-configuration snapshots.
@@ -2773,6 +2787,19 @@ impl PriceOracleContract {
 
     pub fn get_source_bond(env: Env) -> i128 {
         sources::get_source_bond(&env)
+    }
+
+    /// Sets an explicit weighted-median aggregation weight for a source.
+    /// Pass `0` to clear the override and use stake/reputation.
+    pub fn set_source_weight(env: Env, source: Address, weight: u32) {
+        reentrancy::enter(&env);
+        sources::set_source_weight(&env, source, weight);
+        reentrancy::exit(&env);
+    }
+
+    /// Returns an explicit source aggregation weight, if configured.
+    pub fn get_source_weight(env: Env, source: Address) -> Option<u32> {
+        sources::get_source_weight(&env, source)
     }
 
     pub fn deposit_source_bond(env: Env, source: Address) {
