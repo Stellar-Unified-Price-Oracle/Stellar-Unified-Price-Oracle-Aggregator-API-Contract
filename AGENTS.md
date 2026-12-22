@@ -110,6 +110,10 @@ cargo fmt --manifest-path contracts/price-oracle/Cargo.toml -- --check
 make attack-gate   # #511 attack-regression corpus
 make fuzz-gate     # #514 corpus size + replay
 make kani-gate     # #512 bounded proofs (needs the Kani verifier)
+
+# 5. Run the docs/script reference checks
+./scripts/check-script-references.sh   # #1056 every referenced scripts/... path exists
+lychee --offline --no-progress docs/ README.md CONTRIBUTING.md AGENTS.md   # #1054 relative links
 ```
 
 All tests must pass with zero compiler warnings and zero clippy warnings.

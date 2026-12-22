@@ -219,4 +219,5 @@ submission cache and a target that is never re-measured is a wish.
 
 * [`docs/disaster-recovery.md`](disaster-recovery.md) — contract-level scenarios
 * [`docs/runbook.md`](runbook.md) — what to do when a restore-related alert pages
-* [`docs/incident-management/`](incident-management/README.md) — the postmortem process
+* [`docs/incident-management/TEMPLATE.md`](incident-management/TEMPLATE.md) — the postmortem template
+* [`docs/incident-management/2026-08-12-restore-drill.md`](incident-management/2026-08-12-restore-drill.md) — the restore drill record

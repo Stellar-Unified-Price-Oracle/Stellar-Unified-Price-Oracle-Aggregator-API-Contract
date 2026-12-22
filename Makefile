@@ -261,6 +261,11 @@ trust-boundary: rpc-gate indexer-trust tx-review-gate redaction-gate
 dr-drill:
 	python3 -m services.dr_drill.gate --report dr-artifacts/restore-drill.md
 
+# #1056: every script referenced by docs, this Makefile or a workflow must
+# exist on disk. Fails the build on a dangling reference.
+check-scripts:
+	./scripts/check-script-references.sh
+
 # Run clippy linter
 lint:
 	cargo clippy -p price-oracle -- -D warnings
@@ -277,7 +282,8 @@ BUILD_FLAGS := -p price-oracle --locked --release --target wasm32v1-none
 
 .PHONY: build fmt check watch sep40-conformance interleaving version-matrix \
         event-snapshots event-snapshots-regen conformance ops-check \
-        verify-toolchain verify-lockfile verify-build verify-onchain verify
+        verify-toolchain verify-lockfile verify-build verify-onchain verify \
+        check-scripts
 
 # Production contract verification checklist (#612).
 # Step 1: record the exact toolchain used for the release build.
@@ -314,6 +320,9 @@ verify-onchain:
 
 # Convenience: run the reproducible portion of the checklist.
 verify: verify-toolchain verify-build
+
+# #1056: referenced-script existence check, run before any release step.
+verify: check-scripts
 
 clean:
 	cargo clean
