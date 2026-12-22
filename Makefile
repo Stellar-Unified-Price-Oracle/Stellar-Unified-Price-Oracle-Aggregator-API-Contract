@@ -188,16 +188,18 @@ attack-gate:
 fuzz-gate:
 	./scripts/fuzz-corpus-gate.sh
 
-# #836 WASM size gate: the release artifact must stay under the declared cap.
-# SIZE_BUDGET_BYTES overrides the default (65536 bytes).
+# #836/#990 WASM size gate: the release artifact must stay under the cap
+# declared for the target network in config/network.toml. SIZE_BUDGET_BYTES
+# overrides the configured limit when set.
 size-gate: build
 	@set -eu; \
 	wasm=target/wasm32v1-none/release/price_oracle.wasm; \
-	budget=$${SIZE_BUDGET_BYTES:-65536}; \
+	network=$${NETWORK:-mainnet}; \
+	budget=$${SIZE_BUDGET_BYTES:-$$(python3 -c 'import sys, tomllib; cfg = tomllib.load(open("config/network.toml", "rb")); net = cfg.get(sys.argv[1]); sys.exit("unknown network: " + sys.argv[1]) if net is None else print(net["wasm_size_limit_bytes"])' "$$network")}; \
 	size=$$(wc -c < "$$wasm"); \
-	echo "wasm size: $$size bytes (budget $$budget)"; \
+	echo "wasm size: $$size bytes (budget $$budget, network $$network)"; \
 	if [ "$$size" -gt "$$budget" ]; then \
-		echo "::error::$$wasm is $$size bytes, over the $$budget byte budget"; \
+		echo "::error::$$wasm is $$size bytes, over the $$budget byte budget for $$network"; \
 		exit 1; \
 	fi
 
