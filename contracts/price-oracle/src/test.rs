@@ -6,15 +6,14 @@ use soroban_sdk::{
 };
 
 use crate::test_helpers::*;
-use crate::{Asset, AssetMetadataUpdate, PriceData, PriceEntry};
+use crate::{Asset, AssetMetadataUpdate, DataKey, PriceData, PriceEntry};
 
 #[test]
 fn test_initialize() {
     let e = Env::default();
     let admin = Address::generate(&e);
-    let client = create_contract(&e);
-
-    client.initialize(
+    let client = create_contract_with_args(
+        &e,
         &admin,
         &2u32,
         &10u32,
@@ -36,9 +35,14 @@ fn test_initialize() {
 fn test_initialize_defaults() {
     let e = Env::default();
     let admin = Address::generate(&e);
-    let client = create_contract(&e);
-
-    client.initialize(&admin, &0u32, &0u32, &6u32, &String::from_str(&e, "Test"));
+    let client = create_contract_with_args(
+        &e,
+        &admin,
+        &0u32,
+        &0u32,
+        &6u32,
+        &String::from_str(&e, "Test"),
+    );
 
     assert_eq!(client.get_min_sources_required(), 1u32);
     assert_eq!(client.get_max_history_length(), 100u32);
@@ -50,10 +54,55 @@ fn test_initialize_defaults() {
 fn test_initialize_twice() {
     let e = Env::default();
     let admin = Address::generate(&e);
-    let client = create_contract(&e);
+    let client = create_contract_with_args(
+        &e,
+        &admin,
+        &2u32,
+        &10u32,
+        &18u32,
+        &String::from_str(&e, "Test"),
+    );
 
+    // The constructor already initialised the contract; a second initialisation
+    // through the legacy entry point must be rejected.
     client.initialize(&admin, &2u32, &10u32, &18u32, &String::from_str(&e, "Test"));
-    client.initialize(&admin, &2u32, &10u32, &18u32, &String::from_str(&e, "Test"));
+}
+
+// #1037 — Initialisation happens atomically in `__constructor`, so there is no
+// window between deploy and init for an attacker to claim the admin role.
+#[test]
+fn test_initialize_after_deploy_is_impossible() {
+    let e = Env::default();
+    let admin = Address::generate(&e);
+    let attacker = Address::generate(&e);
+    let client = create_contract_with_args(
+        &e,
+        &admin,
+        &2u32,
+        &10u32,
+        &18u32,
+        &String::from_str(&e, "Stellar Price Oracle Aggregator"),
+    );
+
+    // The deployer-supplied admin is already in place.
+    assert_eq!(client.get_admin_address(), admin);
+
+    // A front-runner attempting to initialise with their own address fails.
+    let result = client.try_initialize(
+        &attacker,
+        &2u32,
+        &10u32,
+        &18u32,
+        &String::from_str(&e, "Hijacked"),
+    );
+    assert!(result.is_err());
+
+    // State is untouched by the failed attempt.
+    assert_eq!(client.get_admin_address(), admin);
+    assert_eq!(
+        client.get_description(),
+        String::from_str(&e, "Stellar Price Oracle Aggregator")
+    );
 }
 
 #[test]
@@ -611,6 +660,52 @@ fn load_wasm_bytes() -> &'static [u8] {
 // gated behind the `wasm-artifact-tests` feature and skipped on a clean
 // checkout. Build the artifact with `make build` and run:
 //   cargo test -p price-oracle --lib --features wasm-artifact-tests
+// #974 — Core flow exercised against the compiled release WASM rather than the
+// native `register(PriceOracleContract, ())` path, so the artifact that ships is
+// the one under test. Gated behind `wasm-artifact-tests` like the upgrade tests
+// above; build the artifact with `make build` first.
+#[cfg(feature = "wasm-artifact-tests")]
+#[test]
+fn test_core_flow_against_compiled_wasm() {
+    let e = Env::default();
+    e.cost_estimate().disable_resource_limits();
+    e.cost_estimate().budget().reset_unlimited();
+    e.mock_all_auths();
+
+    let wasm_hash = load_wasm_hash(&e);
+    let contract_id = e.deployer().with_current_contract(wasm_hash).deployed_address();
+    let client = PriceOracleContractClient::new(&e, &contract_id);
+
+    let admin = Address::generate(&e);
+    client.initialize(
+        &admin,
+        &2u32,
+        &10u32,
+        &18u32,
+        &String::from_str(&e, "Stellar Price Oracle Aggregator"),
+    );
+    assert_eq!(client.get_admin_address(), admin);
+    assert_eq!(client.get_min_sources_required(), 2u32);
+
+    let source1 = register_test_source(&e, &client, "Source1");
+    let source2 = register_test_source(&e, &client, "Source2");
+    let source3 = register_test_source(&e, &client, "Source3");
+
+    let asset = register_test_asset(&e, &client);
+
+    let ts = 1234567890u64;
+    submit_test_price_n(&client, &source1, &asset, 100i128, ts, 1);
+    submit_test_price_n(&client, &source2, &asset, 200i128, ts, 1);
+    submit_test_price_n(&client, &source3, &asset, 300i128, ts, 1);
+
+    let last = client.lastprice(&asset);
+    assert_eq!(last.price, 200i128);
+
+    let prices = client.prices(&Vec::from_array(&e, [asset.clone()]));
+    assert_eq!(prices.len(), 1);
+    assert_eq!(prices.get_unchecked(0).price, 200i128);
+}
+
 #[cfg(feature = "wasm-artifact-tests")]
 #[test]
 fn test_upgrade() {
@@ -623,6 +718,120 @@ fn test_upgrade() {
 
     let new_wasm_hash = load_wasm_hash(&e);
     client.upgrade(&new_wasm_hash);
+}
+
+// #1028 — State-preserving upgrade regression test.
+//
+// Deploys the *previous tagged release* WASM, populates representative state,
+// snapshots every SEP-40 read, upgrades to the HEAD WASM, and asserts every
+// SEP-40 read is unchanged.
+//
+// How to obtain the previous tag's WASM artifact:
+//   git fetch --tags
+//   PREV_TAG=$(git describe --tags --abbrev=0 HEAD^)
+//   git worktree add /tmp/price-oracle-prev "$PREV_TAG"
+//   (cd /tmp/price-oracle-prev && make build)   # or: cargo build --release \
+//       --target wasm32v1-none -p price-oracle
+//   cp /tmp/price-oracle-prev/target/wasm32v1-none/release/price_oracle.wasm \
+//       target/price_oracle_prev.wasm
+//
+// Then run:
+//   cargo test -p price-oracle --lib --features wasm-artifact-tests \
+//       test_upgrade_preserves_sep40_state
+//
+// The path can be overridden with the `PRICE_ORACLE_PREV_WASM` environment
+// variable. If the artifact is absent the test is skipped (it never fails on a
+// clean checkout).
+#[cfg(feature = "wasm-artifact-tests")]
+fn load_prev_release_wasm_bytes() -> Option<std::vec::Vec<u8>> {
+    let path = std::env::var("PRICE_ORACLE_PREV_WASM")
+        .unwrap_or_else(|_| "target/price_oracle_prev.wasm".to_string());
+    std::fs::read(path).ok()
+}
+
+#[cfg(feature = "wasm-artifact-tests")]
+#[test]
+fn test_upgrade_preserves_sep40_state() {
+    let Some(prev_wasm) = load_prev_release_wasm_bytes() else {
+        // Previous release artifact not built; nothing to compare against.
+        return;
+    };
+
+    let e = Env::default();
+    e.cost_estimate().disable_resource_limits();
+    e.cost_estimate().budget().reset_unlimited();
+    e.mock_all_auths();
+
+    // --- Deploy the previous tagged release's WASM ---
+    let prev_hash = e
+        .deployer()
+        .upload_contract_wasm(Bytes::from_slice(&e, &prev_wasm));
+    let contract_id = e.deployer().with_current_contract(prev_hash).deployed_address();
+    let client = crate::PriceOracleClient::new(&e, &contract_id);
+
+    // --- Initialize and populate representative state ---
+    let admin = Address::generate(&e);
+    client.initialize(
+        &admin,
+        &2u32,
+        &10u32,
+        &18u32,
+        &String::from_str(&e, "Upgrade Regression Oracle"),
+    );
+
+    let source1 = register_test_source(&e, &client, "Chainlink");
+    let source2 = register_test_source(&e, &client, "Band");
+    let asset1 = register_test_asset(&e, &client);
+    let asset2 = register_test_asset(&e, &client);
+
+    client.set_resolution(&300u32);
+
+    ledger_default(&e, 100, 1234567890);
+    submit_test_price(&client, &source1, &asset1, 100i128, 1234567890);
+    submit_test_price(&client, &source2, &asset1, 110i128, 1234567890);
+    submit_test_price(&client, &source1, &asset2, 2000i128, 1234567890);
+    submit_test_price(&client, &source2, &asset2, 2200i128, 1234567890);
+
+    // --- Snapshot every SEP-40 read ---
+    let snap_base = client.base();
+    let snap_decimals = client.decimals();
+    let snap_resolution = client.resolution();
+    let snap_assets = client.assets();
+    let snap_lastprice1 = client.lastprice(&Asset::Stellar(asset1.clone()));
+    let snap_lastprice2 = client.lastprice(&Asset::Stellar(asset2.clone()));
+    let snap_price1 = client.price(&Asset::Stellar(asset1.clone()), &1234567890u64);
+    let snap_prices1 = client.prices(&Asset::Stellar(asset1.clone()), &5u32);
+    let snap_prices2 = client.prices(&Asset::Stellar(asset2.clone()), &5u32);
+
+    // --- Upgrade to the HEAD WASM ---
+    let head_hash = load_wasm_hash(&e);
+    client.upgrade(&head_hash);
+
+    // --- Re-read every SEP-40 endpoint and assert byte-for-byte equality ---
+    assert_eq!(client.base(), snap_base);
+    assert_eq!(client.decimals(), snap_decimals);
+    assert_eq!(client.resolution(), snap_resolution);
+    assert_eq!(client.assets(), snap_assets);
+    assert_eq!(
+        client.lastprice(&Asset::Stellar(asset1.clone())),
+        snap_lastprice1
+    );
+    assert_eq!(
+        client.lastprice(&Asset::Stellar(asset2.clone())),
+        snap_lastprice2
+    );
+    assert_eq!(
+        client.price(&Asset::Stellar(asset1.clone()), &1234567890u64),
+        snap_price1
+    );
+    assert_eq!(
+        client.prices(&Asset::Stellar(asset1.clone()), &5u32),
+        snap_prices1
+    );
+    assert_eq!(
+        client.prices(&Asset::Stellar(asset2.clone()), &5u32),
+        snap_prices2
+    );
 }
 
 #[cfg(feature = "wasm-artifact-tests")]
@@ -967,6 +1176,19 @@ fn test_sep40_resolution() {
 
     client.set_resolution(&300u32);
     assert_eq!(client.resolution(), 300u32);
+}
+
+#[test]
+fn test_sep40_resolution_uses_default_when_unconfigured() {
+    let e = Env::default();
+    let (client, _) = setup_contract(&e);
+
+    e.as_contract(&client.address, || {
+        e.storage().instance().remove(&DataKey::CfgResolution);
+        e.storage().persistent().remove(&DataKey::CfgResolution);
+    });
+
+    assert_eq!(client.resolution(), 0u32);
 }
 
 #[test]
@@ -2197,8 +2419,14 @@ fn test_set_decimals_18_accepted() {
 fn test_initialize_decimals_above_18_rejected() {
     let e = Env::default();
     let admin = soroban_sdk::Address::generate(&e);
-    let client = create_contract(&e);
-    client.initialize(&admin, &1u32, &10u32, &19u32, &String::from_str(&e, "Test"));
+    let _client = create_contract_with_args(
+        &e,
+        &admin,
+        &1u32,
+        &10u32,
+        &19u32,
+        &String::from_str(&e, "Test"),
+    );
 }
 
 // --- override_price reason length validation ---
@@ -2766,8 +2994,8 @@ fn test_supports_interface_unknown() {
 fn test_get_contract_metadata() {
     let e = Env::default();
     let admin = Address::generate(&e);
-    let client = create_contract(&e);
-    client.initialize(
+    let client = create_contract_with_args(
+        &e,
         &admin,
         &2u32,
         &10u32,

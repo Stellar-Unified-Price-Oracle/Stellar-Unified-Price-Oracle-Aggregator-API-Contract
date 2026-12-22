@@ -202,9 +202,33 @@ pub fn mean_no_overflow(prices: &[i128]) -> i128 {
 // Trimmed mean
 // ────────────────────────────────────────────────────────────────────────────
 
-/// Compute the trimmed mean: sort, discard the bottom and top `trim_percent / 2`
-/// percent of values, then average the remainder.
+/// Maximum accepted value for `trim_percent` in [`trimmed_mean_core`].
+///
+/// `trim_percent` is the **total** share trimmed, split evenly across both
+/// tails, so `50` means "trim 25% from each side" — the largest value for
+/// which the two tails cannot overlap. Anything above this is rejected rather
+/// than silently collapsing to the median (#1033).
+pub const MAX_TRIM_PERCENT: u32 = 50;
+
+/// Compute the trimmed mean: sort, discard the bottom and top
+/// `trim_percent / 2` percent of values, then average the remainder.
+///
+/// # `trim_percent` semantics
+///
+/// `trim_percent` is the **total** percentage of values trimmed, split evenly
+/// across the low and high tails. For example `trim_percent = 20` discards
+/// 10% of the values from the bottom and 10% from the top. The per-tail count
+/// is `floor(len * trim_percent / 100 / 2)`.
+///
+/// # Panics
+///
+/// Panics if `trim_percent > MAX_TRIM_PERCENT` (50). Out-of-range values are
+/// rejected explicitly instead of quietly falling back to the median.
 pub fn trimmed_mean_core(prices: &[i128], trim_percent: u32) -> i128 {
+    assert!(
+        trim_percent <= MAX_TRIM_PERCENT,
+        "trim_percent must be <= MAX_TRIM_PERCENT ({MAX_TRIM_PERCENT}), got {trim_percent}"
+    );
     let n = prices.len();
     if n == 0 {
         return 0;
@@ -371,9 +395,54 @@ mod tests {
 
     #[test]
     fn trimmed_mean_removes_outliers() {
-        // 10 elements [1..10], 20% trim → drop 1 from each end → [2..9]
+        // 10 elements [1..10], 20% total trim → drop 1 from each end → [2..9]
         let prices = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-        let _ = trimmed_mean_core(&prices, 20); // just verify no panic
+        // Mean of [2..9] = (2+3+4+5+6+7+8+9)/8 = 44/8 = 5
+        assert_eq!(trimmed_mean_core(&prices, 20), 5);
+    }
+
+    #[test]
+    fn trimmed_mean_per_tail_split_semantics() {
+        // 10 elements [1..10], 40% total trim → 20% per tail → drop 2 each end
+        // → [3..8], mean = (3+4+5+6+7+8)/6 = 33/6 = 5
+        let prices = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        assert_eq!(trimmed_mean_core(&prices, 40), 5);
+        // 20% total trim drops only 1 per end → [2..9], mean = 5 as well, so
+        // use an asymmetric set to distinguish the two.
+        let skewed = [0, 1, 2, 3, 4, 5, 6, 7, 8, 100];
+        // 20% total → drop 1 each end → [1..8], mean = 36/8 = 4
+        assert_eq!(trimmed_mean_core(&skewed, 20), 4);
+        // 40% total → drop 2 each end → [2..7], mean = 27/6 = 4
+        assert_eq!(trimmed_mean_core(&skewed, 40), 4);
+        // 50% total → drop 2 each end (floor(10*50/100/2) = 2) → same as 40%
+        assert_eq!(trimmed_mean_core(&skewed, 50), 4);
+    }
+
+    #[test]
+    fn trimmed_mean_zero_trim_is_mean() {
+        let prices = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        assert_eq!(trimmed_mean_core(&prices, 0), mean_core(&prices));
+    }
+
+    #[test]
+    fn trimmed_mean_max_trim_percent_accepted() {
+        let prices = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        // Boundary: exactly MAX_TRIM_PERCENT must not panic.
+        let _ = trimmed_mean_core(&prices, MAX_TRIM_PERCENT);
+    }
+
+    #[test]
+    #[should_panic(expected = "trim_percent must be <= MAX_TRIM_PERCENT")]
+    fn trimmed_mean_rejects_above_max_trim_percent() {
+        let prices = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        let _ = trimmed_mean_core(&prices, MAX_TRIM_PERCENT + 1);
+    }
+
+    #[test]
+    #[should_panic(expected = "trim_percent must be <= MAX_TRIM_PERCENT")]
+    fn trimmed_mean_rejects_over_100() {
+        let prices = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        let _ = trimmed_mean_core(&prices, 101);
     }
 
     #[test]

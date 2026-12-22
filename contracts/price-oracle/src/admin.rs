@@ -2,13 +2,13 @@ use soroban_sdk::{contracttype, panic_with_error, symbol_short, Address, Bytes, 
 
 use crate::events::{
     emit_admin_action, emit_initialized, emit_max_price_deviation_changed,
-    emit_timestamp_threshold_changed, AdminChangedEvent, AggCooldownChangedEvent,
-    AssetResolutionSetEvent, ContractUpgradedEvent, DecimalsChangedEvent, DescriptionChangedEvent,
-    DisputeWindowChangedEvent, EventsPerCallChangedEvent, HeartbeatIntervalChangedEvent,
-    HistoryPerAssetChangedEvent, InterpolationChangedEvent, MaxAggSourcesChangedEvent,
-    MaxHistoryChangedEvent, MaxSourcesChangedEvent, MinSourcesChangedEvent,
-    OptimisticBondChangedEvent, QueryRateLimitChangedEvent, ResolutionChangedEvent,
-    SubmitIntervalChangedEvent,
+    emit_timestamp_threshold_changed, AdminChangedEvent, AdminProposalCancelledEvent,
+    AdminProposedEvent, AggCooldownChangedEvent, AssetResolutionSetEvent, ContractUpgradedEvent,
+    DecimalsChangedEvent, DescriptionChangedEvent, DisputeWindowChangedEvent,
+    EventsPerCallChangedEvent, HeartbeatIntervalChangedEvent, HistoryPerAssetChangedEvent,
+    InterpolationChangedEvent, MaxAggSourcesChangedEvent, MaxHistoryChangedEvent,
+    MaxSourcesChangedEvent, MinSourcesChangedEvent, OptimisticBondChangedEvent,
+    QueryRateLimitChangedEvent, ResolutionChangedEvent, SubmitIntervalChangedEvent,
 };
 use crate::storage::{
     get_admin, read_oracle_sources, read_subscription_plans, write_subscription_plans,
@@ -41,6 +41,34 @@ pub const DEFAULT_MAX_AGGREGATION_SOURCES: u32 = 0;
 pub const MAX_MIN_SOURCES: u32 = 100_000;
 pub const MAX_MAX_HISTORY: u32 = 1_000_000;
 pub const MAX_RESOLUTION: u32 = 1_000_000;
+/// Maximum number of decimals supported; `10^decimals` must fit comfortably in
+/// the `i128` price maths used throughout the contract.
+pub const MAX_DECIMALS: u32 = 18;
+/// Documented cap on `min_sources_required` (issue #1042).
+pub const MAX_SOURCES: u32 = MAX_MIN_SOURCES;
+/// Documented cap on `max_history_length` (issue #1042).
+pub const MAX_HISTORY_LENGTH: u32 = MAX_MAX_HISTORY;
+
+/// Shared validation for `decimals`: must be `<= MAX_DECIMALS`.
+pub fn validate_decimals(env: &Env, decimals: u32) {
+    if decimals > MAX_DECIMALS {
+        panic_with_error!(env, ErrorCode::InvalidConfiguration);
+    }
+}
+
+/// Shared validation for `min_sources_required`: must be in `1..=MAX_SOURCES`.
+pub fn validate_min_sources(env: &Env, min_sources: u32) {
+    if min_sources == 0 || min_sources > MAX_SOURCES {
+        panic_with_error!(env, ErrorCode::InvalidConfiguration);
+    }
+}
+
+/// Shared validation for `max_history_length`: must be in `1..=MAX_HISTORY_LENGTH`.
+pub fn validate_max_history(env: &Env, max_history: u32) {
+    if max_history == 0 || max_history > MAX_HISTORY_LENGTH {
+        panic_with_error!(env, ErrorCode::InvalidConfiguration);
+    }
+}
 /// One day, in seconds — the timestamp window may not exceed the reporting period.
 pub const MAX_TIMESTAMP_THRESHOLD: u64 = 86_400;
 /// One year, in seconds — heartbeat liveness intervals beyond this are meaningless.
@@ -255,27 +283,17 @@ pub fn initialize(
     if description.len() > MAX_DESCRIPTION_LENGTH {
         panic_with_error!(env, ErrorCode::DescriptionTooLong);
     }
-    if decimals > 18 {
-        panic_with_error!(env, ErrorCode::InvalidConfiguration);
-    }
+    validate_decimals(env, decimals);
+    validate_min_sources(env, min_sources_required);
+    validate_max_history(env, max_history_length);
     admin.require_auth();
     env.storage().persistent().set(&DataKey::Admin, &admin);
-    env.storage().persistent().set(
-        &DataKey::CfgMinSources,
-        &if min_sources_required > 0 {
-            min_sources_required
-        } else {
-            DEFAULT_MIN_SOURCES
-        },
-    );
-    env.storage().persistent().set(
-        &DataKey::CfgMaxHistory,
-        &if max_history_length > 0 {
-            max_history_length
-        } else {
-            DEFAULT_MAX_HISTORY
-        },
-    );
+    env.storage()
+        .persistent()
+        .set(&DataKey::CfgMinSources, &min_sources_required);
+    env.storage()
+        .persistent()
+        .set(&DataKey::CfgMaxHistory, &max_history_length);
     env.storage()
         .persistent()
         .set(&DataKey::CfgResolution, &DEFAULT_RESOLUTION);
@@ -321,20 +339,15 @@ pub fn initialize(
     env.storage()
         .persistent()
         .set(&DataKey::QueryRateLimit, &DEFAULT_QUERY_RATE_LIMIT);
-    let init_admin: Address = env.storage().persistent().get(&DataKey::Admin).unwrap();
+    let init_admin: Address = match env.storage().persistent().get(&DataKey::Admin) {
+        Some(admin) => admin,
+        None => panic_with_error!(env, ErrorCode::NotInitialized),
+    };
     emit_initialized(
         env,
         init_admin.clone(),
-        if min_sources_required > 0 {
-            min_sources_required
-        } else {
-            DEFAULT_MIN_SOURCES
-        },
-        if max_history_length > 0 {
-            max_history_length
-        } else {
-            DEFAULT_MAX_HISTORY
-        },
+        min_sources_required,
+        max_history_length,
         decimals,
         description,
     );
@@ -357,6 +370,14 @@ pub fn upgrade(env: &Env, new_wasm_hash: soroban_sdk::BytesN<32>) {
     env.deployer().update_current_contract_wasm(new_wasm_hash);
 }
 
+/// One-step admin transfer.
+///
+/// # Deprecated
+/// Use the two-step flow (`propose_admin` / `accept_admin`) instead: a typo or
+/// an address nobody controls would otherwise permanently lock the contract
+/// out of every admin path. This entry point is retained for backwards
+/// compatibility and still requires the current admin's authorization.
+#[deprecated(note = "use propose_admin / accept_admin two-step transfer instead")]
 pub fn set_admin(env: &Env, new_admin: Address) {
     let admin = get_admin(env);
     admin.require_auth();
@@ -367,6 +388,73 @@ pub fn set_admin(env: &Env, new_admin: Address) {
     }
     .publish(env);
     emit_admin_action(env, symbol_short!("set_admin"), admin, Bytes::new(env));
+}
+
+/// Proposes a new admin. The current admin keeps all authority until the
+/// nominee calls `accept_admin`. Admin-only.
+pub fn propose_admin(env: &Env, new_admin: Address) {
+    let admin = get_admin(env);
+    admin.require_auth();
+    env.storage()
+        .persistent()
+        .set(&DataKey::PendingAdmin, &new_admin);
+    AdminProposedEvent {
+        current_admin: admin.clone(),
+        proposed_admin: new_admin.clone(),
+    }
+    .publish(env);
+    emit_admin_action(env, symbol_short!("prop_adm"), admin, Bytes::new(env));
+}
+
+/// Accepts a pending admin proposal. Must be called (and authorized) by the
+/// nominated address. Moves the pending admin into the active admin slot and
+/// clears the pending key.
+pub fn accept_admin(env: &Env) {
+    let pending: Address = env
+        .storage()
+        .persistent()
+        .get(&DataKey::PendingAdmin)
+        .unwrap_or_else(|| panic_with_error!(env, ErrorCode::NoPendingAdmin));
+    pending.require_auth();
+    let old_admin = get_admin(env);
+    env.storage().persistent().set(&DataKey::Admin, &pending);
+    env.storage().persistent().remove(&DataKey::PendingAdmin);
+    AdminChangedEvent {
+        old_admin: old_admin.clone(),
+        new_admin: pending.clone(),
+    }
+    .publish(env);
+    emit_admin_action(env, symbol_short!("acc_adm"), pending, Bytes::new(env));
+}
+
+/// Cancels an outstanding admin proposal. Admin-only. The active admin is
+/// unchanged.
+pub fn cancel_admin_proposal(env: &Env) {
+    let admin = get_admin(env);
+    admin.require_auth();
+    let pending: Address = env
+        .storage()
+        .persistent()
+        .get(&DataKey::PendingAdmin)
+        .unwrap_or_else(|| panic_with_error!(env, ErrorCode::NoPendingAdmin));
+    env.storage().persistent().remove(&DataKey::PendingAdmin);
+    AdminProposalCancelledEvent {
+        current_admin: admin.clone(),
+        proposed_admin: pending,
+    }
+    .publish(env);
+    emit_admin_action(env, symbol_short!("can_adm"), admin, Bytes::new(env));
+}
+
+/// Returns the currently proposed admin, if any.
+pub fn get_pending_admin(env: &Env) -> Option<Address> {
+    let key = DataKey::PendingAdmin;
+    if env.storage().persistent().has(&key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, LEDGER_THRESHOLD, LEDGER_BUMP);
+    }
+    env.storage().persistent().get(&key)
 }
 
 pub fn get_admin_address(env: &Env) -> Address {
@@ -381,9 +469,7 @@ pub fn get_admin_address(env: &Env) -> Address {
 pub fn set_min_sources_required(env: &Env, new_min: u32) {
     let admin = get_admin(env);
     admin.require_auth();
-    if new_min == 0 || new_min > MAX_MIN_SOURCES {
-        panic_with_error!(env, ErrorCode::InvalidConfiguration);
-    }
+    validate_min_sources(env, new_min);
     let oracle_sources = read_oracle_sources(env);
     let source_count = oracle_sources.sources.len();
     if source_count > 0 && new_min > source_count {
@@ -415,9 +501,7 @@ pub fn get_min_sources_required(env: &Env) -> u32 {
 pub fn set_max_history_length(env: &Env, new_max: u32) {
     let admin = get_admin(env);
     admin.require_auth();
-    if new_max == 0 || new_max > MAX_MAX_HISTORY {
-        panic_with_error!(env, ErrorCode::InvalidConfiguration);
-    }
+    validate_max_history(env, new_max);
     crate::config_history::snapshot_before_change(env, &admin);
     env.storage()
         .persistent()
@@ -567,9 +651,7 @@ pub fn get_resolution(env: &Env) -> u32 {
 pub fn set_decimals(env: &Env, new_decimals: u32) {
     let admin = get_admin(env);
     admin.require_auth();
-    if new_decimals > 18 {
-        panic_with_error!(env, ErrorCode::InvalidConfiguration);
-    }
+    validate_decimals(env, new_decimals);
     crate::config_history::snapshot_before_change(env, &admin);
     env.storage()
         .persistent()
@@ -1111,4 +1193,112 @@ pub fn set_compaction_threshold_bps(env: &Env, threshold_bps: u32) {
 /// Returns the current history compaction threshold in basis points (0 = disabled).
 pub fn get_compaction_threshold_bps(env: &Env) -> u32 {
     crate::history::get_compaction_threshold_bps(env)
+}
+
+#[cfg(test)]
+mod two_step_admin_tests {
+    use super::*;
+    use soroban_sdk::{testutils::Address as _, Env};
+
+    fn setup(env: &Env) -> (Address, Address) {
+        let admin = Address::generate(env);
+        let other = Address::generate(env);
+        env.storage().persistent().set(&DataKey::Admin, &admin);
+        (admin, other)
+    }
+
+    #[test]
+    fn propose_does_not_change_admin_until_accepted() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (admin, new_admin) = setup(&env);
+
+        propose_admin(&env, new_admin.clone());
+        assert_eq!(get_admin(&env), admin);
+        assert_eq!(get_pending_admin(&env), Some(new_admin.clone()));
+
+        accept_admin(&env);
+        assert_eq!(get_admin(&env), new_admin);
+        assert_eq!(get_pending_admin(&env), None);
+    }
+
+    #[test]
+    fn cancel_clears_proposal_and_keeps_admin() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (admin, new_admin) = setup(&env);
+
+        propose_admin(&env, new_admin);
+        cancel_admin_proposal(&env);
+        assert_eq!(get_admin(&env), admin);
+        assert_eq!(get_pending_admin(&env), None);
+    }
+
+    #[test]
+    #[should_panic]
+    fn accept_without_proposal_panics() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, _other) = setup(&env);
+        accept_admin(&env);
+    }
+
+    #[test]
+    #[should_panic]
+    fn cancel_without_proposal_panics() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, _other) = setup(&env);
+        cancel_admin_proposal(&env);
+    }
+
+    #[test]
+    #[should_panic]
+    fn accept_by_wrong_caller_panics() {
+        let env = Env::default();
+        let (admin, new_admin) = setup(&env);
+        let stranger = Address::generate(&env);
+
+        // Only the current admin may propose.
+        env.mock_auths(&[soroban_sdk::testutils::MockAuth {
+            address: &admin,
+            invoke: &soroban_sdk::testutils::MockAuthInvoke {
+                contract: &env.current_contract_address(),
+                fn_name: "propose_admin",
+                args: (new_admin.clone(),).into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+        propose_admin(&env, new_admin);
+
+        // A stranger cannot accept the proposal.
+        env.mock_auths(&[soroban_sdk::testutils::MockAuth {
+            address: &stranger,
+            invoke: &soroban_sdk::testutils::MockAuthInvoke {
+                contract: &env.current_contract_address(),
+                fn_name: "accept_admin",
+                args: ().into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+        accept_admin(&env);
+    }
+
+    #[test]
+    #[should_panic]
+    fn propose_by_non_admin_panics() {
+        let env = Env::default();
+        let (_admin, new_admin) = setup(&env);
+        let stranger = Address::generate(&env);
+        env.mock_auths(&[soroban_sdk::testutils::MockAuth {
+            address: &stranger,
+            invoke: &soroban_sdk::testutils::MockAuthInvoke {
+                contract: &env.current_contract_address(),
+                fn_name: "propose_admin",
+                args: (new_admin,).into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+        propose_admin(&env, new_admin);
+    }
 }

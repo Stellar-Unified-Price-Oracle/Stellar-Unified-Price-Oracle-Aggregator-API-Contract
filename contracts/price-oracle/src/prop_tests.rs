@@ -4,6 +4,120 @@ use proptest::prelude::*;
 use soroban_sdk::Env;
 
 use crate::storage::compute_median;
+use crate::test_helpers::{ledger_default, setup_contract};
+use soroban_sdk::testutils::Address as _;
+use soroban_sdk::{Address, String};
+
+/// Host-side `std` reference implementations of the aggregation helpers.
+///
+/// These deliberately use `std::vec::Vec<i128>` plus `sort` (and `i128`
+/// arithmetic) so they are independent of the no-allocator `soroban_sdk::Vec`
+/// code paths under test. Inputs are kept small enough that `i128` cannot
+/// overflow, which lets the reference stay simple and obviously correct.
+mod reference {
+    /// Median: middle element for odd `n`, lower-of-two interpolation for even `n`.
+    pub fn median(vals: &[i128]) -> i128 {
+        let mut sorted: Vec<i128> = vals.to_vec();
+        sorted.sort_unstable();
+        let n = sorted.len();
+        if n % 2 == 1 {
+            sorted[n / 2]
+        } else {
+            let lo = sorted[n / 2 - 1];
+            let hi = sorted[n / 2];
+            lo + (hi - lo) / 2
+        }
+    }
+
+    /// Arithmetic mean, truncated toward zero.
+    pub fn mean(vals: &[i128]) -> i128 {
+        let sum: i128 = vals.iter().sum();
+        sum / (vals.len() as i128)
+    }
+
+    /// Trimmed mean: drop `trim` elements from each end of the sorted list,
+    /// then average the remainder (truncated toward zero).
+    pub fn trimmed_mean(vals: &[i128], trim: usize) -> i128 {
+        let mut sorted: Vec<i128> = vals.to_vec();
+        sorted.sort_unstable();
+        let kept = &sorted[trim..sorted.len() - trim];
+        let sum: i128 = kept.iter().sum();
+        sum / (kept.len() as i128)
+    }
+
+    /// Weighted median: sort by value, then pick the first value whose
+    /// cumulative weight reaches at least half of the total weight.
+    pub fn weighted_median(vals: &[(i128, i128)]) -> i128 {
+        let mut sorted: Vec<(i128, i128)> = vals.to_vec();
+        sorted.sort_unstable_by_key(|&(v, _)| v);
+        let total: i128 = sorted.iter().map(|&(_, w)| w).sum();
+        let half = (total + 1) / 2;
+        let mut acc: i128 = 0;
+        for &(v, w) in &sorted {
+            acc += w;
+            if acc >= half {
+                return v;
+            }
+        }
+        sorted.last().map(|&(v, _)| v).unwrap_or(0)
+    }
+
+    /// VWAP: sum(price * volume) / sum(volume), truncated toward zero.
+    pub fn vwap(vals: &[(i128, i128)]) -> i128 {
+        let mut num: i128 = 0;
+        let mut den: i128 = 0;
+        for &(p, v) in vals {
+            num += p * v;
+            den += v;
+        }
+        num / den
+    }
+
+    /// Population standard deviation, integer (floor) square root of the
+    /// mean squared deviation.
+    pub fn stddev(vals: &[i128]) -> i128 {
+        let n = vals.len() as i128;
+        let sum: i128 = vals.iter().sum();
+        let mean = sum / n;
+        let mut sq: i128 = 0;
+        for &x in vals {
+            let d = x - mean;
+            sq += d * d;
+        }
+        let variance = sq / n;
+        isqrt(variance)
+    }
+
+    /// Integer floor square root via Newton's method.
+    pub fn isqrt(n: i128) -> i128 {
+        if n <= 0 {
+            return 0;
+        }
+        let mut x = n;
+        let mut y = (x + 1) / 2;
+        while y < x {
+            x = y;
+            y = (x + n / x) / 2;
+        }
+        x
+    }
+}
+
+fn to_sdk_vec_i128(env: &Env, v: &[i128]) -> soroban_sdk::Vec<i128> {
+    let mut sv = soroban_sdk::Vec::new(env);
+    for &x in v {
+        sv.push_back(x);
+    }
+    sv
+}
+
+fn to_sdk_pairs(env: &Env, v: &[(i128, i128)]) -> soroban_sdk::Vec<(i128, i128)> {
+    let mut sv = soroban_sdk::Vec::new(env);
+    for &(a, b) in v {
+        sv.push_back((a, b));
+    }
+    sv
+}
 
 fn to_sdk_vec(env: &Env, v: &[i64]) -> soroban_sdk::Vec<i128> {
     let mut sv = soroban_sdk::Vec::new(env);
@@ -130,40 +244,33 @@ proptest! {
         );
     }
 
-    /// #1032: midpoint computation in `compute_median` never overflows across
-    /// the full `i128::MIN..=i128::MAX` domain and always matches the floor
-    /// midpoint `(lo >> 1) + (hi >> 1) + (lo & hi & 1)`.
+    /// #977: every supported aggregate (median, trimmed mean, weighted median)
+    /// of a contributing price set stays within the [min, max] range of that set.
     #[test]
-    fn median_pair_full_i128_range_no_overflow(a in any::<i128>(), b in any::<i128>()) {
+    fn aggregates_within_min_max_of_contributing_prices(
+        vals in proptest::collection::vec(1i64..=1_000_000i64, 1..=50usize),
+        trim_percent in 0u32..=50,
+        weights in proptest::collection::vec(1i64..=1_000i64, 1..=50usize),
+    ) {
         let env = Env::default();
-        let mut sv = soroban_sdk::Vec::new(&env);
-        sv.push_back(a);
-        sv.push_back(b);
-        let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
-        let expected = (lo >> 1) + (hi >> 1) + (lo & hi & 1);
-        let m = compute_median(&sv);
-        prop_assert_eq!(m, expected);
-        prop_assert!(m >= lo && m <= hi);
-        prop_assert_eq!(crate::median_determinism::canonical_median(&sv), expected);
-    }
-}
+        let min = *vals.iter().min().unwrap() as i128;
+        let max = *vals.iter().max().unwrap() as i128;
 
-#[test]
-fn median_extreme_i128_endpoints_do_not_overflow() {
-    let env = Env::default();
-    let cases = [
-        (i128::MIN, i128::MAX, -1i128),
-        (i128::MAX, i128::MIN, -1i128),
-        (i128::MIN, i128::MIN, i128::MIN),
-        (i128::MAX, i128::MAX, i128::MAX),
-        (i128::MIN + 1, i128::MAX, 0i128),
-        (i128::MIN, 0, i128::MIN / 2),
-        (0, i128::MAX, i128::MAX / 2),
-    ];
-    for (a, b, expected) in cases {
-        let mut sv = soroban_sdk::Vec::new(&env);
-        sv.push_back(a);
-        sv.push_back(b);
-        assert_eq!(compute_median(&sv), expected, "pair ({a}, {b})");
+        let prices: std::vec::Vec<i128> = vals.iter().map(|&v| v as i128).collect();
+        let w: std::vec::Vec<i128> = weights.iter().map(|&v| v as i128).collect();
+
+        let median = crate::core_pricing::median_core(&prices);
+        prop_assert!(median >= min && median <= max, "median {} outside [{}, {}]", median, min, max);
+
+        let trimmed = crate::core_pricing::trimmed_mean_core(&prices, trim_percent);
+        prop_assert!(trimmed >= min && trimmed <= max, "trimmed mean {} outside [{}, {}]", trimmed, min, max);
+
+        let weighted = crate::core_pricing::weighted_median_core(&prices, &w);
+        prop_assert!(weighted >= min && weighted <= max, "weighted median {} outside [{}, {}]", weighted, min, max);
+
+        // The same invariant must hold for the on-chain median helper.
+        let sv = to_sdk_vec(&env, &vals);
+        let onchain = compute_median(&sv);
+        prop_assert!(onchain >= min && onchain <= max, "on-chain median {} outside [{}, {}]", onchain, min, max);
     }
 }

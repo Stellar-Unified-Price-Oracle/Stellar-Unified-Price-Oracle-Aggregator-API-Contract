@@ -251,6 +251,50 @@ pub struct AdminChangedEvent {
     pub new_admin: Address,
 }
 
+/// Emitted when the current admin proposes a new administrator (#1038).
+///
+/// The admin role does not change until the proposed address accepts.
+///
+/// Topics: `current_admin`, `proposed_admin`
+#[contractevent]
+#[derive(Clone)]
+pub struct AdminProposedEvent {
+    /// Address of the current administrator making the proposal.
+    #[topic]
+    pub current_admin: Address,
+    /// Address of the proposed incoming administrator.
+    #[topic]
+    pub proposed_admin: Address,
+}
+
+/// Emitted when a proposed administrator accepts the transfer (#1038).
+///
+/// Topics: `old_admin`, `new_admin`
+#[contractevent]
+#[derive(Clone)]
+pub struct AdminAcceptedEvent {
+    /// Address of the outgoing administrator.
+    #[topic]
+    pub old_admin: Address,
+    /// Address of the incoming administrator that accepted.
+    #[topic]
+    pub new_admin: Address,
+}
+
+/// Emitted when a pending admin transfer proposal is cancelled (#1038).
+///
+/// Topics: `admin`, `proposed_admin`
+#[contractevent]
+#[derive(Clone)]
+pub struct AdminProposalCancelledEvent {
+    /// Address of the admin that cancelled the proposal.
+    #[topic]
+    pub admin: Address,
+    /// Address of the proposed administrator whose proposal was cancelled.
+    #[topic]
+    pub proposed_admin: Address,
+}
+
 /// Emitted when the contract's WASM is upgraded to a new hash.
 ///
 /// Topics: `new_wasm_hash`
@@ -748,6 +792,22 @@ pub struct AssetResolutionSetEvent {
     pub admin: Address,
     /// Resolution in seconds (0 = cleared, falls back to contract-wide).
     pub resolution: u32,
+}
+
+// --- #1003: Per-asset heartbeat and deviation-threshold metadata ---
+
+/// Emitted when per-asset feed metadata (`max_age`, `deviation_bps`) is set or cleared.
+#[contractevent]
+#[derive(Clone)]
+pub struct AssetFeedMetadataSetEvent {
+    #[topic]
+    pub asset: Address,
+    #[topic]
+    pub admin: Address,
+    /// Heartbeat in seconds (0 = cleared / no heartbeat advertised).
+    pub max_age: u32,
+    /// Deviation threshold in basis points (0 = cleared).
+    pub deviation_bps: u32,
 }
 
 // --- #69: Periodic aggregation trigger ---
