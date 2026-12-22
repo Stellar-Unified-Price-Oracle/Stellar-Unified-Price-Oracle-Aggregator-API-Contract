@@ -258,7 +258,7 @@ pub fn compute_mean(prices: &soroban_sdk::Vec<i128>) -> i128 {
 /// Exact integer square root over `u128` (floor), overflow-free.
 fn integer_sqrt_u128(value: u128) -> u128 {
     if value <= 1 {
-        return value;
+        return Some(value as u32);
     }
 
     let mut lo = 0u128;
@@ -271,7 +271,7 @@ fn integer_sqrt_u128(value: u128) -> u128 {
             hi = mid;
         }
     }
-    lo
+    u32::try_from(lo).ok()
 }
 
 /// Population standard deviation of `prices`, in the same units as the prices.
@@ -283,7 +283,7 @@ fn integer_sqrt_u128(value: u128) -> u128 {
 pub fn compute_stddev(prices: &soroban_sdk::Vec<i128>) -> u128 {
     let n = prices.len();
     if n == 0 {
-        return 0;
+        return Some(0);
     }
 
     let mean = compute_mean(prices);
@@ -380,13 +380,29 @@ pub fn compute_vwap(prices: &soroban_sdk::Vec<i128>, volumes: &soroban_sdk::Vec<
 
     let mut weighted_sum: i128 = 0;
     let mut total_volume: i128 = 0;
+    let mut overflowed = false;
     for i in 0..n {
         let volume = volumes.get_unchecked(i);
         if volume <= 0 {
             continue;
         }
-        weighted_sum = weighted_sum.saturating_add(prices.get_unchecked(i).saturating_mul(volume));
-        total_volume = total_volume.saturating_add(volume);
+        match prices.get_unchecked(i).checked_mul(volume) {
+            Some(product) => match weighted_sum.checked_add(product) {
+                Some(sum) => weighted_sum = sum,
+                None => overflowed = true,
+            },
+            None => overflowed = true,
+        }
+        match total_volume.checked_add(volume) {
+            Some(total) => total_volume = total,
+            None => overflowed = true,
+        }
+    }
+
+    if overflowed {
+        // Never return a saturated VWAP: fall back to the unweighted mean,
+        // which is bounded by the input prices and cannot overflow.
+        return compute_mean(prices);
     }
 
     if total_volume == 0 {

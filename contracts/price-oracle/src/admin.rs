@@ -321,7 +321,10 @@ pub fn initialize(
     env.storage()
         .persistent()
         .set(&DataKey::QueryRateLimit, &DEFAULT_QUERY_RATE_LIMIT);
-    let init_admin: Address = env.storage().persistent().get(&DataKey::Admin).unwrap();
+    let init_admin: Address = match env.storage().persistent().get(&DataKey::Admin) {
+        Some(admin) => admin,
+        None => panic_with_error!(env, ErrorCode::NotInitialized),
+    };
     emit_initialized(
         env,
         init_admin.clone(),
