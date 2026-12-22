@@ -22,10 +22,32 @@ jobs:
       - name: Supply-chain malware scan
         run: ./scripts/supply-chain-scan.sh
 
+  # #951: fast workspace-wide compilation check that runs first and gates
+  # every other job. Catches syntax errors and type errors within ~2 minutes,
+  # well before the slower build/test/clippy jobs start.
+  fast-check:
+    needs: malware-scan
+    name: Fast compile check (all targets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@0e58746831d1ffcee8fcebf0aebabfaf3d5a88be # 1.91.0
+        with:
+          toolchain: 1.91.0
+          targets: wasm32v1-none
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: fast-check-${{ hashFiles('Cargo.lock') }}
+      - name: Check workspace compiles on all targets
+        run: cargo check --workspace --all-targets --locked
+
   # #837: build the release WASM exactly once per workflow and share it with
   # every job that needs it, instead of each job paying for its own build.
   build-wasm:
-    needs: malware-scan
+    needs: [malware-scan, fast-check]
     name: Build release WASM (shared artifact)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -55,7 +77,7 @@ jobs:
         run: ./scripts/wasm-size-summary.sh
 
   contract:
-    needs: malware-scan
+    needs: [malware-scan, fast-check]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -85,6 +107,8 @@ jobs:
         run: make endpoint-budgets
       - name: Run tests
         run: make test
+      - name: Test sep40-guard (#947)
+        run: cargo test -p sep40-guard --lib
 
   # #608: Soroban protocol / SDK compatibility matrix. The contract suite runs
   # once per declared (target, protocol, SDK) combination. The combinations

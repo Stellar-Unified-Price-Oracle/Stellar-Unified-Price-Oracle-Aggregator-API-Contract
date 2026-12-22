@@ -13,6 +13,89 @@ maintainers and on-call operators.
 4. Update any directly related documentation.
 5. Open a pull request that references the issue it resolves.
 
+## Is your PR mergeable? (`make pr-ready`)
+
+Run this single command before opening a PR. It executes every check that CI
+requires and fails at the first problem:
+
+```bash
+make pr-ready
+```
+
+This target runs formatting, Clippy, the full test suite, the orphan-module
+check, and the WASM size gate — the same checks that the required CI jobs run.
+A PR that passes `make pr-ready` locally will not fail CI for any of those
+reasons.
+
+Per-PR text (description, checklist, notes) belongs in the PR body, not in a
+file committed to the repository.
+
+## Installing development tools
+
+### cargo-nextest
+
+The pre-push hook and the `make test-fast` target use
+[cargo-nextest](https://nexte.st/). Install it with:
+
+```bash
+cargo install cargo-nextest --locked
+```
+
+If nextest is not installed, the pre-push hook falls back to `cargo test`:
+
+```bash
+# hook fallback: runs automatically when nextest is absent
+cargo test -p price-oracle --lib
+```
+
+Nextest profiles (`fast`, `security`, `slow`) are defined in
+`.config/nextest.toml`. See `docs/nextest-tiers.md` for the tier policy.
+
+## Branch protection and merge policy
+
+The `main` branch is protected. These rules apply to every PR:
+
+- **Required status checks:** `malware-scan`, `contract` (fmt, clippy, build,
+  test), `size-gate`, and `abi-snapshot` must all pass before a PR can be
+  merged.
+- **Up-to-date branch:** the PR branch must be up to date with `main` before
+  merging. Rebase or merge `main` into your branch if the check fails.
+- **No force-push:** force-pushing to `main` is blocked. Administrators may
+  only bypass this in documented emergencies (see below).
+- **Merge queue:** PRs land through the merge queue. GitHub re-runs the
+  required checks on the merge result (your branch + latest `main`) before
+  the commit reaches `main`. This catches semantic merge conflicts where two
+  individually green PRs break each other. See the merge queue section below.
+
+### Admin bypass policy
+
+Bypassing branch protection is restricted to emergencies (hotfixes to a
+broken `main` or a live security incident). Every bypass must be logged as a
+GitHub issue with the label `admin-bypass` within 24 hours of use, recording:
+
+- The reason the bypass was needed.
+- The PR or commit that used it.
+- The reviewer who approved the bypass.
+- A follow-up action to prevent recurrence.
+
+## Merge queue
+
+All PRs target `main` through GitHub's merge queue. The queue re-runs the
+required checks on the merged result before the commit lands. To use it:
+
+1. Get at least one approving review and pass all required checks on your
+   branch.
+2. Click **Merge when ready** (or add the PR to the queue manually). Do not
+   click the plain **Merge** button — it bypasses the queue.
+3. The queue picks up your PR, creates a temporary merge branch
+   (`gh-readonly-queue/main/...`), runs the required checks, and merges
+   automatically on success.
+4. If the queue build fails, you receive a notification. Fix the failure,
+   push to your branch, and re-add it to the queue.
+
+The queue prevents the class of breakage where two PRs that are each green
+alone combine into a compile or test failure on `main`.
+
 ## Code style
 
 - Follow the existing module structure, naming, and types.
@@ -107,7 +190,8 @@ analytics or reporting. On-chain work is limited to what consumers need to read
 prices and verify state; everything else belongs in the indexer and event
 streams (see [docs/indexer.md](docs/indexer.md) and
 [docs/event-streaming/README.md](docs/event-streaming/README.md)). An exception
-requires an ADR that justifies the on-chain cost.
+requires an ADR that justifies the on-chain cost. The authoritative policy is
+[ADR-006: On-Chain vs Off-Chain Responsibilities](docs/adr/ADR-006-on-chain-vs-off-chain.md).
 
 ## Operator handover and on-call readiness drill
 

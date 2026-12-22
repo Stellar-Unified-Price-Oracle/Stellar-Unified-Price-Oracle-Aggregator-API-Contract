@@ -3,4 +3,9 @@
 . "$HOME/.cargo/env" 2>/dev/null || true
 cargo fmt --manifest-path contracts/price-oracle/Cargo.toml -- --check || exit 1
 cargo clippy -p price-oracle -- -D warnings || exit 1
-cargo nextest run -p price-oracle --profile fast || exit 1
+# Use nextest when available (#1067), fall back to cargo test otherwise.
+if command -v cargo-nextest >/dev/null 2>&1 || cargo nextest --version >/dev/null 2>&1; then
+  cargo nextest run -p price-oracle --profile fast || exit 1
+else
+  cargo test -p price-oracle --lib || exit 1
+fi

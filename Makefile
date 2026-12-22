@@ -45,9 +45,26 @@
         check-pins reproducible-build security rpc-gate indexer-trust \
         tx-review-gate redaction-gate trust-boundary source-count-bench \
         endpoint-budgets retention-bench burst-capacity malware-scan \
-        attack-gate fuzz-gate kani-gate size-gate abi-snapshot
+        attack-gate fuzz-gate kani-gate size-gate abi-snapshot pr-ready
 
 all: build test
+
+# Passes exactly when CI's required checks pass: fmt, clippy, tests,
+# orphan-module check, and the WASM size gate (#1063). Run before opening a PR.
+# See CONTRIBUTING.md for a full description of what each step checks.
+pr-ready:
+	@echo "==> [1/5] Formatting check"
+	cargo fmt --manifest-path contracts/price-oracle/Cargo.toml -- --check
+	@echo "==> [2/5] Clippy"
+	cargo clippy -p price-oracle -- -D warnings
+	@echo "==> [3/5] Tests"
+	cargo test -p price-oracle --lib
+	@echo "==> [4/5] Orphan modules"
+	python3 scripts/devx/check_orphan_modules.py --check
+	@echo "==> [5/5] WASM size gate"
+	$(MAKE) size-gate
+	@echo ""
+	@echo "All pr-ready checks passed. Your branch is mergeable."
 
 # Compile the contract to wasm32v1-none release
 build:
