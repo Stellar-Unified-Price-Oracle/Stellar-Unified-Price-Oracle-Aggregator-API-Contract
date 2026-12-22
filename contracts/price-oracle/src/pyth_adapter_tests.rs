@@ -8,7 +8,7 @@ use soroban_sdk::{
 
 use crate::pyth_adapter;
 use crate::test_helpers::{register_test_asset, register_test_source, setup_contract};
-use crate::types::{PythPriceAttestation};
+use crate::types::PythPriceAttestation;
 
 /// Creates a zeroed 32-byte feed ID.
 fn zero_feed_id(env: &Env) -> BytesN<32> {
@@ -42,10 +42,7 @@ fn set_ledger(env: &Env, sequence: u32, timestamp: u64) {
 #[test]
 fn scale_positive_exponent() {
     // price = 100, expo = 2, target = 4: net = 6, result = 100 * 10^6 = 100_000_000
-    assert_eq!(
-        pyth_adapter::scale_pyth_price(100, 2, 4),
-        Some(100_000_000)
-    );
+    assert_eq!(pyth_adapter::scale_pyth_price(100, 2, 4), Some(100_000_000));
 }
 
 #[test]

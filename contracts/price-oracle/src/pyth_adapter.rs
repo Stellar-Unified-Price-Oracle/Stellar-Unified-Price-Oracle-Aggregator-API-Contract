@@ -107,7 +107,13 @@ pub fn set_pyth_config(env: &Env, max_staleness_secs: u64, enabled: bool) {
     if max_staleness_secs == 0 {
         panic_with_error!(env, ErrorCode::InvalidConfiguration);
     }
-    write_adapter_config(env, &PythAdapterConfig { max_staleness_secs, enabled });
+    write_adapter_config(
+        env,
+        &PythAdapterConfig {
+            max_staleness_secs,
+            enabled,
+        },
+    );
 }
 
 /// Returns the current global Pyth adapter configuration.
@@ -318,15 +324,20 @@ pub fn submit_pyth_price(
     }
 
     // Confidence check.
-    if !confidence_ok(attestation.price, attestation.conf, mapping.max_confidence_bps) {
+    if !confidence_ok(
+        attestation.price,
+        attestation.conf,
+        mapping.max_confidence_bps,
+    ) {
         panic_with_error!(env, ErrorCode::InvalidPrice);
     }
 
     // Scale price to oracle decimals.
-    let scaled_price = match scale_pyth_price(attestation.price, attestation.expo, mapping.oracle_decimals) {
-        Some(p) if p > 0 => p,
-        _ => panic_with_error!(env, ErrorCode::InvalidPrice),
-    };
+    let scaled_price =
+        match scale_pyth_price(attestation.price, attestation.expo, mapping.oracle_decimals) {
+            Some(p) if p > 0 => p,
+            _ => panic_with_error!(env, ErrorCode::InvalidPrice),
+        };
 
     // Submit through the normal aggregation pipeline.
     crate::prices::submit_price_auto(env, source, asset, scaled_price, attestation.publish_time);
