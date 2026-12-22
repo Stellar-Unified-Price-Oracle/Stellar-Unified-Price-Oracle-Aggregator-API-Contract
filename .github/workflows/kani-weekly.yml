@@ -1,0 +1,34 @@
+name: Kani weekly
+
+# #981 — the bounded formal proofs (#512) are too slow to run on every push, so
+# they run on a weekly schedule (plus on demand) against the current code.
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kani-weekly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kani:
+    name: Bounded formal proofs (Kani)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # Kani is not published on crates.io; the official action installs a
+      # matching verifier + toolchain pair. It manages the toolchain itself, so
+      # rust-toolchain.toml must not override it.
+      - uses: model-checking/kani-github-action@69d357bade1eb7b32bc3fc3d5c3d173c5bfa5237 # v1
+        with:
+          args: --tests --harness
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      # The proofs run under their own bounded domain; the budget is enforced by
+      # the script so a proof regression fails fast rather than hanging CI.
+      - name: Verify bounded proofs
+        run: ./scripts/kani-proofs.sh

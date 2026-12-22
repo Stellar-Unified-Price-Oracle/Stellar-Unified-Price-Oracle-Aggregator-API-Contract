@@ -10,8 +10,8 @@ crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
-soroban-sdk = { version = "=26.0.1" }
+soroban-sdk = { workspace = true }
 sep40-guard = { path = "../../crates/sep40-guard" }
 
 [dev-dependencies]
-soroban-sdk = { version = "=26.0.1", features = ["testutils"] }
+soroban-sdk = { workspace = true, features = ["testutils"] }

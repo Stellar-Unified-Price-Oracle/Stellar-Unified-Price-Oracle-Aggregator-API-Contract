@@ -13,15 +13,15 @@ Run:
 ```
 
 This builds the contract (if needed) and writes the full Soroban contract
-spec to [`docs/abi.json`](./abi.json) via
+spec to `docs/abi.json` via
 `stellar contract info interface --output json-formatted`. The
 JSON includes every exported function with its parameter and return types,
 plus all `#[contracttype]` structs and enums used in the public interface.
 
 ## Human-readable reference
 
-* **Function reference** — see `docs/abi.json` for the authoritative,
-  up-to-date list of all exported functions. Key entry points:
+* **Function reference** — see the generated `docs/abi.json` for the
+  authoritative, up-to-date list of all exported functions. Key entry points:
   * SEP-40 interface: `base`, `decimals`, `resolution`, `assets`,
     `lastprice`, `price`, `prices`
   * Price submission: `submit_price`, `submit_prices`,
@@ -41,3 +41,12 @@ the built WASM on every push/PR and publishes it as a build artifact, so
 consumers always have access to an ABI generated from the exact commit
 being tested. Run `./scripts/generate-abi.sh` locally to produce the same
 file for local integration work.
+
+## Golden interface snapshot
+
+`contracts/price-oracle/testdata/sep40_interface.golden` is a committed
+snapshot of `stellar contract info interface --wasm` output. The
+`abi-check` job runs `make abi-snapshot` (`./scripts/generate-abi.sh
+--check`), which fails on any drift, so ABI changes appear as reviewable
+diffs. Regenerate deliberately with `./scripts/generate-abi.sh` and commit
+the updated snapshot alongside the change.

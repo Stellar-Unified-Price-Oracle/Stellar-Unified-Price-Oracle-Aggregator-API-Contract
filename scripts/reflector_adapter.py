@@ -142,6 +142,60 @@ def build_submission(cfg: AdapterConfig, mapping: AssetMapping, now: Optional[in
     return rescale(price, feed_decimals, cfg.oracle_decimals), timestamp
 
 
+def read_oracle_price(cfg: AdapterConfig, asset: str) -> int:
+    """Returns this oracle's stored price for `asset` (already at oracle decimals)."""
+    raw = _invoke(cfg, cfg.relayer_identity, "get_price", [("asset", asset)])
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        # `get_price` may return a bare integer rather than a JSON object.
+        try:
+            return int(raw)
+        except ValueError as exc:  # pragma: no cover - CLI output shape
+            raise RescaleError(f"unparseable get_price output: {raw!r}") from exc
+    if isinstance(parsed, dict):
+        for key in ("price", "value"):
+            if key in parsed:
+                return int(parsed[key])
+        raise RescaleError(f"get_price output missing price field: {raw!r}")
+    return int(parsed)
+
+
+def deviation_bps(oracle_price: int, reflector_price: int) -> int:
+    """Absolute deviation of `oracle_price` from `reflector_price`, in basis points."""
+    if reflector_price <= 0:
+        raise RescaleError(f"non-positive reference price: {reflector_price}")
+    return abs(oracle_price - reflector_price) * 10_000 // reflector_price
+
+
+def compare_prices(cfg: AdapterConfig, now: Optional[int] = None) -> list:
+    """Reads Reflector and this oracle for every mapped asset without submitting.
+
+    Returns a list of `(asset, oracle_price, reflector_price, deviation_bps)`
+    tuples, both prices scaled to `cfg.oracle_decimals`. Assets whose Reflector
+    feed is stale or unreadable are skipped with a warning.
+    """
+    now = int(time.time()) if now is None else now
+    rows = []
+    for mapping in cfg.assets:
+        try:
+            submission = build_submission(cfg, mapping, now=now)
+            if submission is None:
+                continue
+            reflector_price, _timestamp = submission
+            oracle_price = read_oracle_price(cfg, mapping.asset)
+            rows.append((
+                mapping.asset,
+                oracle_price,
+                reflector_price,
+                deviation_bps(oracle_price, reflector_price),
+            ))
+        except (RescaleError, subprocess.CalledProcessError) as exc:
+            log.error("%s: skipping comparison (%s)", mapping.asset, exc)
+    return rows
+=======
+
+
 def main(argv: Optional[list] = None) -> int:
     parser = argparse.ArgumentParser(description="Reflector SEP-40 -> oracle adapter")
     parser.add_argument("--contract", required=True, help="this oracle's contract id")
@@ -154,6 +208,8 @@ def main(argv: Optional[list] = None) -> int:
     parser.add_argument("--oracle-decimals", type=int, required=True)
     parser.add_argument("--mapping", required=True, help="TOML asset mapping file")
     parser.add_argument("--once", action="store_true", help="run a single pass")
+    parser.add_argument("--compare-only", action="store_true",
+                        help="read both feeds and print deviations without submitting")
     parser.add_argument("--interval", type=int, default=60)
     args = parser.parse_args(argv)
 
@@ -167,6 +223,17 @@ def main(argv: Optional[list] = None) -> int:
         oracle_decimals=args.oracle_decimals,
         assets=load_mapping(args.mapping),
     )
+
+    if args.compare_only:
+        rows = compare_prices(cfg)
+        for asset, oracle_price, reflector_price, dev in rows:
+            print(json.dumps({
+                "asset": asset,
+                "oracle_price": oracle_price,
+                "reflector_price": reflector_price,
+                "deviation_bps": dev,
+            }))
+        return 0
 
     while True:
         for mapping in cfg.assets:

@@ -32,6 +32,14 @@ jobs:
       - name: Corpus size budget
         run: FUZZ_SKIP_REPLAY=1 ./scripts/fuzz-corpus-gate.sh
 
+      # Workspace-wide formatting check, including the fuzz targets.
+      - uses: dtolnay/rust-toolchain@6a52aad76a94a5fbc50d567bb5be24419801c1fb # stable
+        with:
+          toolchain: stable
+          components: rustfmt
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
       # cargo-fuzz needs nightly; rust-toolchain.toml pins 1.91.0, so set an
       # explicit directory override for this job only.
       - uses: dtolnay/rust-toolchain@6a52aad76a94a5fbc50d567bb5be24419801c1fb # nightly

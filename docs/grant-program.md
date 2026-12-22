@@ -163,5 +163,4 @@ dispute window for the recipient. Clawback proceeds to the project treasury (not
 
 - Contributor ladder and access controls: [`CONTRIBUTING.md`](../CONTRIBUTING.md)
 - Ambassador program (content grants): [`docs/ambassador-program.md`](ambassador-program.md)
-- Workshop materials (education grants): [`docs/workshops/README.md`](workshops/README.md)
 - Security audit checklist: [`docs/security-audit-checklist.md`](security-audit-checklist.md)

@@ -153,3 +153,103 @@ pub fn rescale(
     let divisor = pow10(from_dec - to_dec)?;
     mul_div(value, 1, divisor, rounding)
 }
+
+/// Floor of the square root of a non-negative `i128`.
+///
+/// Returns the largest `r` with `r * r <= n`. Uses integer Newton's method
+/// from a power-of-two initial guess, which converges in at most ~7
+/// iterations for any `i128` (versus ~127 for binary search).
+///
+/// # Panics
+///
+/// Panics if `n < 0`.
+pub fn integer_sqrt(n: i128) -> i128 {
+    assert!(n >= 0, "integer_sqrt of negative value");
+    if n < 2 {
+        return n;
+    }
+    // Initial guess: 2^ceil(bits/2), guaranteed >= sqrt(n).
+    let bits = 128 - n.leading_zeros();
+    let mut x: i128 = 1i128 << ((bits + 1) / 2);
+    // Newton iteration: x_{k+1} = (x_k + n / x_k) / 2.
+    // `x` is always >= sqrt(n), so `n / x <= x` and the sum cannot overflow
+    // (both terms are <= x <= 2^64, so the sum is <= 2^65).
+    loop {
+        let next = (x + n / x) / 2;
+        if next >= x {
+            return x;
+        }
+        x = next;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Reference implementation: binary search, the historical algorithm.
+    fn integer_sqrt_reference(n: i128) -> i128 {
+        assert!(n >= 0);
+        if n < 2 {
+            return n;
+        }
+        let mut lo: i128 = 1;
+        let mut hi: i128 = 1i128 << ((128 - n.leading_zeros() + 1) / 2);
+        while lo <= hi {
+            let mid = lo + (hi - lo) / 2;
+            match mid.checked_mul(mid) {
+                Some(sq) if sq <= n => lo = mid + 1,
+                _ => hi = mid - 1,
+            }
+        }
+        hi
+    }
+
+    #[test]
+    fn integer_sqrt_exhaustive_small() {
+        for n in 0..=10_000i128 {
+            let r = integer_sqrt(n);
+            assert_eq!(r, integer_sqrt_reference(n), "n = {n}");
+            assert!(r * r <= n);
+            assert!((r + 1) * (r + 1) > n);
+        }
+    }
+
+    #[test]
+    fn integer_sqrt_edge_cases() {
+        for n in [
+            0i128,
+            1,
+            2,
+            3,
+            4,
+            15,
+            16,
+            17,
+            i64::MAX as i128,
+            (i64::MAX as i128) * (i64::MAX as i128),
+            i128::MAX,
+        ] {
+            let r = integer_sqrt(n);
+            assert_eq!(r, integer_sqrt_reference(n), "n = {n}");
+            assert!(r * r <= n);
+            assert!((r + 1).checked_mul(r + 1).map_or(true, |sq| sq > n));
+        }
+    }
+
+    #[cfg(test)]
+    mod proptests {
+        use super::*;
+        use proptest::prelude::*;
+
+        proptest! {
+            #[test]
+            fn integer_sqrt_matches_reference(n in 0i128..=i128::MAX) {
+                let r = integer_sqrt(n);
+                prop_assert_eq!(r, integer_sqrt_reference(n));
+                prop_assert!(r * r <= n);
+                prop_assert!((r + 1).checked_mul(r + 1).map_or(true, |sq| sq > n));
+            }
+        }
+    }
+}

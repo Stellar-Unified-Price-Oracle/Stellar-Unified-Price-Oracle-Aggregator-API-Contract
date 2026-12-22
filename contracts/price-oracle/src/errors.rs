@@ -24,10 +24,10 @@ use soroban_sdk::contracterror;
 /// | 116–118 | Cross-chain asset registry |
 /// | 119–121 | Axelar GMP integration |
 /// | 122–125 | LayerZero integration |
-/// | 156–157 | #484 bound tiers / #485 deferral |
 /// | 159–175 | Storage tiers, auto-renewal, consensus rounds, derived feeds (#246,#289,#397,#478) |
-/// | 180–184 | #486 price corrections (renumbered off the 159–162 collision, see below) |
-/// | 227–229 | #1042 initialize parameter bounds (decimals, min sources, history length) |
+/// | 180–184 | Multi-round confirmation (#397) and derived-feed denominator (#478) |
+/// | 185–191 | #484 bounds and #485–#486 deferral / corrections |
+/// | 227–228 | #861 classic asset ↔ SAC mapping |
 #[contracterror]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ErrorCode {
@@ -338,13 +338,13 @@ pub enum ErrorCode {
     /// The supplied diversity thresholds are invalid (e.g. max HHI > 10000).
     InvalidDiversityThresholds = 155,
 
-    // ── 185–186: #861 classic asset ↔ SAC mapping ───────────────────────────
+    // ── 227–228: #861 classic asset ↔ SAC mapping ───────────────────────────
     /// The declared classic `code:issuer` does not derive the supplied SAC address.
-    SacAddressMismatch = 185,
+    SacAddressMismatch = 227,
     /// The supplied classic asset code is empty or longer than 12 characters.
-    InvalidAssetCode = 186,
+    InvalidAssetCode = 228,
 
-    // ── 156–158: #484 bound tiers, #485 deferral ────────────────────────────
+    // ── 185–191: #484 bound tiers, #485 deferral, #486 corrections ──────────
     /// The soft/hard bound ordering supplied for an asset is invalid (#484).
     InvalidBoundOrdering = 185,
     /// The supplied deferral policy is outside its documented bounds (#485).
@@ -504,13 +504,39 @@ pub enum ErrorCode {
     EmergencyRatificationExpired = 225,
     /// An input argument is malformed or out of range.
     InvalidInput = 226,
+}
 
-    // ── 227–229: #1042 initialize parameter bounds ────────────────────────────
-    /// `decimals` is above `MAX_DECIMALS` (18), which would overflow `10^decimals`
-    /// scaling maths (#1042).
-    InvalidDecimals = 227,
-    /// `min_sources_required` is `0` or above `MAX_SOURCES` (#1042).
-    InvalidMinSources = 228,
-    /// `max_history_length` is `0` or above `MAX_HISTORY_LENGTH` (#1042).
-    InvalidMaxHistoryLength = 229,
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn error_code_discriminants_are_unique() {
+        let source = include_str!("errors.rs");
+        let body = &source[source
+            .find("pub enum ErrorCode {")
+            .expect("ErrorCode enum is missing")..];
+        let body = &body[..body.find("\n}").expect("ErrorCode enum is unterminated")];
+        let mut codes = BTreeSet::new();
+
+        for line in body.lines() {
+            let Some((_, value)) = line
+                .trim()
+                .strip_suffix(',')
+                .and_then(|line| line.split_once('='))
+            else {
+                continue;
+            };
+            let code = value
+                .trim()
+                .parse::<u32>()
+                .expect("ErrorCode discriminants must be numeric");
+            assert!(
+                codes.insert(code),
+                "ErrorCode discriminant {code} is duplicated"
+            );
+        }
+
+        assert!(!codes.is_empty(), "no ErrorCode discriminants were checked");
+    }
 }
