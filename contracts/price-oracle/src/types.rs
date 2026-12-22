@@ -436,10 +436,10 @@ pub enum DataKey {
     DexPool(Address, Address),
     /// Soroswap pool configuration for an asset pair.
     SoroswapPool(Address, Address),
-    /// Pyth feed mapping keyed by oracle asset.
-    PythFeedMapping(Address),
-    /// Global Pyth adapter configuration.
-    PythAdapterConfig,
+    /// Soroswap TWAP adapter configuration for an asset pair.
+    SoroswapTwapConfig(Address, Address),
+    /// Latest Soroswap TWAP reserve snapshot for an asset pair.
+    SoroswapTwapSnapshot(Address, Address),
     /// Aquarius AMM adapter pool for an asset (#859).
     AquariusPool(Address),
     /// Phoenix AMM adapter pool for an asset (#859).
@@ -2889,33 +2889,25 @@ pub struct SoroswapPool {
     pub enabled: bool,
 }
 
-/// Pyth feed mapping for an oracle asset.
+/// Soroswap TWAP adapter configuration for a pair.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[contracttype]
-pub struct PythFeedMapping {
-    pub feed_id: BytesN<32>,
-    pub oracle_decimals: u32,
-    pub enabled: bool,
-    pub max_confidence_bps: u32,
-}
-
-/// Global Pyth adapter policy.
-#[derive(Clone, Debug, Eq, PartialEq)]
-#[contracttype]
-pub struct PythAdapterConfig {
-    pub max_staleness_secs: u64,
+pub struct SoroswapTwapConfig {
+    pub pool: Address,
+    pub asset_a: Address,
+    pub asset_b: Address,
+    pub min_liquidity: i128,
     pub enabled: bool,
 }
 
-/// Pyth price attestation submitted by a permissioned relayer.
+/// Last reserve snapshot used to calculate a Soroswap TWAP.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[contracttype]
-pub struct PythPriceAttestation {
-    pub feed_id: BytesN<32>,
-    pub price: i128,
-    pub conf: u64,
-    pub expo: i32,
-    pub publish_time: u64,
+pub struct SoroswapTwapSnapshot {
+    pub price_cumulative: i128,
+    pub timestamp: u64,
+    pub reserve_a: i128,
+    pub reserve_b: i128,
 }
 
 // =============================================================================

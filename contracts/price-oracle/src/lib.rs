@@ -248,7 +248,7 @@ mod wormhole_relay;
 #[allow(dead_code, unused_imports)]
 mod zk_verify;
 #[allow(dead_code, unused_imports)]
-mod pyth_adapter;
+mod soroswap_twap;
 
 // ── Data-quality modules (#491 outlier filter, #492 latency analytics,
 // #493 provenance, #494 disagreement index) ──
@@ -563,7 +563,7 @@ mod twap_tests;
 mod optimistic_oracle_tests;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod pyth_adapter_tests;
+mod soroswap_twap_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
@@ -6366,53 +6366,45 @@ impl PriceOracleContract {
         amm::read_soroswap_price(&env, asset_a, asset_b)
     }
 
-    /// Sets the global Pyth adapter policy. Admin-only.
-    pub fn pyth_set_config(env: Env, max_staleness_secs: u64, enabled: bool) {
-        pyth_adapter::set_pyth_config(&env, max_staleness_secs, enabled);
-    }
-
-    /// Returns the global Pyth adapter policy.
-    pub fn pyth_get_config(env: Env) -> PythAdapterConfig {
-        pyth_adapter::get_pyth_config(&env)
-    }
-
-    /// Registers or replaces a Pyth feed mapping. Admin-only.
-    pub fn pyth_register_feed(
+    /// Registers a Soroswap TWAP pair adapter. Admin-only.
+    pub fn soroswap_twap_register(
         env: Env,
-        asset: Address,
-        feed_id: BytesN<32>,
-        oracle_decimals: u32,
-        max_confidence_bps: u32,
-        enabled: bool,
+        asset_a: Address,
+        asset_b: Address,
+        pool: Address,
+        min_liquidity: i128,
     ) {
-        pyth_adapter::register_pyth_feed(
-            &env,
-            asset,
-            feed_id,
-            oracle_decimals,
-            max_confidence_bps,
-            enabled,
-        );
+        soroswap_twap::register(&env, asset_a, asset_b, pool, min_liquidity);
     }
 
-    /// Returns the Pyth mapping for an asset.
-    pub fn pyth_get_feed(env: Env, asset: Address) -> Option<PythFeedMapping> {
-        pyth_adapter::get_pyth_feed(&env, asset)
+    /// Updates a Soroswap TWAP pair's reserve snapshot.
+    pub fn soroswap_twap_update_snapshot(
+        env: Env,
+        source: Address,
+        asset_a: Address,
+        asset_b: Address,
+    ) {
+        soroswap_twap::update_snapshot(&env, source, asset_a, asset_b);
     }
 
-    /// Enables or disables a Pyth feed mapping. Admin-only.
-    pub fn pyth_set_feed_status(env: Env, asset: Address, enabled: bool) {
-        pyth_adapter::set_pyth_feed_status(&env, asset, enabled);
+    /// Reads the latest computable Soroswap TWAP, if available.
+    pub fn soroswap_twap_get_price(
+        env: Env,
+        asset_a: Address,
+        asset_b: Address,
+    ) -> Option<i128> {
+        soroswap_twap::get_price(&env, asset_a, asset_b)
     }
 
-    /// Validates and submits a Pyth attestation as a permissioned source.
-    pub fn pyth_submit_price(
+    /// Computes and submits the Soroswap TWAP for an oracle asset.
+    pub fn soroswap_twap_submit(
         env: Env,
         source: Address,
         asset: Address,
-        attestation: PythPriceAttestation,
+        asset_a: Address,
+        asset_b: Address,
     ) {
-        pyth_adapter::submit_pyth_price(&env, source, asset, attestation);
+        soroswap_twap::submit(&env, source, asset, asset_a, asset_b);
     }
 
     /// Registers a Stellar DEX pool pair. Admin-only.
