@@ -19,6 +19,16 @@ maintainers and on-call operators.
 - Keep edits surgical; avoid unrelated refactors in the same pull request.
 - Do not commit secrets, tokens, or production credentials.
 
+## Maintainer review checklist
+
+For AI-generated or bulk changes, reviewers should confirm:
+
+- Every new module is wired into the contract and included in a successful build.
+- Relevant tests were run, and the pull request reports the actual results.
+- The WASM size delta is reviewed and justified.
+- No crate-wide `allow` attributes were added to suppress warnings or errors.
+- Documentation and generated registries match the resulting code.
+
 ## ADR and size/cost budget for new on-chain features
 
 Any change that adds or materially alters on-chain behavior needs an
@@ -213,7 +223,7 @@ Submit completed proposals as a GitHub issue or pull request for community revie
 
 ## Mainnet Release Go/No-Go
 
-Before any mainnet release, complete the [mainnet release checklist](docs/mainnet-release-checklist.md).
+Before any mainnet release, complete the mainnet release checklist.
 Each production gate must record an owner, an evidence link, and an explicit pass/fail result.
 The release workflow runs `scripts/check-release-evidence.sh`, which blocks the release when any
 mandatory evidence is absent. Never commit secrets or production credentials as evidence.

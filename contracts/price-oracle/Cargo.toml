@@ -28,11 +28,15 @@ fixtures = []
 # `include_bytes!`. Off by default so a clean checkout can run `cargo test`
 # without a prior `make build`; enable after building the artifact.
 wasm-artifact-tests = []
+# #997 — lean `core` profile: compiles only the SEP-40 surface, price sources
+# and admin modules. Non-core modules are gated out to keep the WASM under the
+# 64 KB budget. Off by default so the full contract is unchanged.
+core = []
 
 [dependencies]
 soroban-sdk = { workspace = true }
 
 [dev-dependencies]
-soroban-sdk = { workspace = true, features = ["testutils"] }
-proptest = { workspace = true }
-ed25519-dalek = { workspace = true, features = ["rand_core"] }
+soroban-sdk = { version = "=26.0.1", features = ["testutils"] }
+proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
+ed25519-dalek = { version = "=2.2.0", features = ["rand_core"] }

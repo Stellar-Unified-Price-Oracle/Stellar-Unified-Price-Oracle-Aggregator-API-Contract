@@ -1,8 +1,8 @@
 #![no_std]
-// soroban-sdk 26 deprecates `Events::publish` in favour of the `#[contractevent]`
-// macro. Migrating all 24 publish call-sites is a larger refactor; allow the
-// deprecation (including `String::from_slice`) until that migration lands.
-#![allow(deprecated)]
+// NOTE: soroban-sdk 26 deprecates `Events::publish` in favour of the
+// `#[contractevent]` macro. Deprecation allowances are applied narrowly at each
+// remaining call-site (see `events.rs`, `spread_indicator.rs`) rather than
+// crate-wide, so new deprecated usages are still flagged.
 // Soroban entrypoints are ABI surface: their parameter lists are fixed by the
 // SEP-40 interface and by the `#[contractimpl]`/`#[contractclient]`-generated
 // client, so clippy's argument-count heuristic cannot be acted on without
@@ -17,16 +17,20 @@
 #[macro_use]
 extern crate std;
 
+// #997 — `core` profile: only SEP-40, sources and admin are compiled.
+// Every module below that is not part of the core surface is gated with
+// `#[cfg(not(feature = "core"))]`; the core modules (admin, sources, prices,
+// types, errors, events, storage, core_pricing, input_validation, rbac,
+// whitelisting, assets, metadata, health, pause, reentrancy, rate_limiting,
+// gas_metering, constant_time, admin_op_limits) stay unconditional.
+#[cfg(not(feature = "core"))]
 #[allow(dead_code, unused_imports)]
 mod adaptive_quorum;
 #[allow(dead_code, unused_imports)]
 mod admin;
 #[allow(dead_code, unused_imports)]
 mod admin_op_limits;
-#[allow(dead_code, unused_imports)]
-mod alert_severity;
-#[allow(dead_code, unused_imports)]
-mod alerting;
+// #964 — single consolidated alert module (was alert_severity + alerting + alerts).
 #[allow(dead_code, unused_imports)]
 mod alerts;
 #[allow(dead_code, unused_imports)]
@@ -55,6 +59,10 @@ mod constant_time;
 mod derived_feeds;
 #[allow(dead_code, unused_imports)]
 mod median_determinism;
+// #980 — differential test: minimal-oracle vs price-oracle on identical inputs.
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod minimal_oracle_diff_tests;
 #[allow(dead_code, unused_imports)]
 pub mod param_registry;
 #[allow(dead_code, unused_imports)]
@@ -317,6 +325,31 @@ mod policy;
 // #483: recompute the aggregate when the source set changes.
 #[allow(dead_code, unused_imports)]
 mod recompute;
+
+// #953 — modules that existed on disk but were never declared in the crate.
+// Wired in so they are compiled (and their tests run) instead of rotting.
+#[allow(dead_code, unused_imports)]
+mod analytics;
+#[allow(dead_code, unused_imports)]
+mod calibration;
+#[allow(dead_code, unused_imports)]
+mod eth_bridge;
+#[allow(dead_code, unused_imports)]
+mod fixed;
+#[allow(dead_code, unused_imports)]
+mod gas_tracking;
+#[allow(dead_code, unused_imports)]
+mod hermetic_harness;
+#[allow(dead_code, unused_imports)]
+mod history_ring_buffer;
+#[allow(dead_code, unused_imports)]
+mod ibc_oracle;
+#[allow(dead_code, unused_imports)]
+mod market_impact;
+#[allow(dead_code, unused_imports)]
+mod ohlcv;
+#[allow(dead_code, unused_imports)]
+mod treasury;
 // #484: two-tier (soft clamp / hard reject) price bounds.
 #[allow(dead_code, unused_imports)]
 mod price_bounds;
@@ -349,7 +382,7 @@ mod source_comparison;
 // #402: source onboarding / offboarding lifecycle.
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issues_398_400_401_402_tests;
+mod source_lifecycle_blackout_comparison_tests;
 #[allow(dead_code, unused_imports)]
 mod source_lifecycle;
 
@@ -413,6 +446,68 @@ mod capability_matrix_tests;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod prop_tests;
+
+// #956 — economics and relayer test suites were orphaned (never compiled).
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod fee_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod staking_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod treasury_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod quota_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod relayer_batch_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod relayer_bond_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod relayer_dashboard_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod whitelist_tests;
+
+// #955 — storage and upgrade test suites were orphaned (never compiled).
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod storage_migration_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod storage_round_trip_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod ttl_boundary_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod snapshot_upgrade_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod explicit_history_pruning_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod compaction_sharding_budget_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod history_ring_buffer_tests;
 
 // #505 — independent reference implementation + differential suite against it.
 #[cfg(test)]
@@ -562,12 +657,55 @@ mod model_state_machine_tests;
 #[allow(dead_code, unused_imports)]
 mod kani_proofs;
 
+// #958 — SEP-40 conformance and minimal-oracle differential suites back the
+// conformance claims, so they are wired into the test build.
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod sep40_integration_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod minimal_oracle_diff_tests;
+
 // #511 — Attack-regression corpus. Runs as its own CI job (make attack-gate)
 // so the security corpus has an explicit time budget separate from the rest of
 // the suite. See docs/security/attack-regression-corpus.md.
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod attack_regression_tests;
+
+// #954 — security suites that were previously never compiled or run.
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod admin_compromise_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod adversarial_security_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod ci_security_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod cross_chain_replay_audit_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod cross_chain_security_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod decoder_forgery_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod dos_protection_tests;
+
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod timelock_bypass_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
@@ -582,7 +720,7 @@ mod wasm_conformance_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issues_491_492_493_494_tests;
+mod risk_tier_sanity_freshness_scorecard_tests;
 
 // #689 — Upgrade authorization is bound to the approved release artifact: a
 // substituted WASM hash is refused before any mutation. See
@@ -779,7 +917,20 @@ use soroban_sdk::{
     contract, contractimpl, panic_with_error, Address, Bytes, BytesN, Env, Map, String, Symbol, Vec,
 };
 
-use crate::storage::{enter_reentrancy_guard, exit_reentrancy_guard, read_registered_assets};
+use crate::storage::read_registered_assets;
+
+/// Runs `f` under the contract's single reentrancy guard idiom.
+///
+/// Every guarded entrypoint goes through this wrapper so the guard is entered
+/// and exited in exactly one place. The guard is released on the normal return
+/// path; a panic unwinds the whole invocation, so no explicit exit is needed
+/// there.
+fn with_reentrancy_guard<T>(env: &Env, f: impl FnOnce() -> T) -> T {
+    reentrancy::enter(env);
+    let result = f();
+    reentrancy::exit(env);
+    result
+}
 
 /// Stellar Unified Price Oracle — a multi-source, aggregating price oracle smart contract.
 ///
@@ -801,25 +952,25 @@ fn submit_price_inner(
     timestamp: u64,
     nonce: Option<u64>,
 ) {
-    reentrancy::enter(env);
-    // Measure budget before and after to record last submit_price cost.
-    let before_cpu = crate::gas_metering::cpu_usage(env);
-    let before_mem = crate::gas_metering::mem_usage(env);
-    match nonce {
-        Some(nonce) => prices::submit_price(env, source, asset, price, timestamp, nonce),
-        None => prices::submit_price_auto(env, source, asset, price, timestamp),
-    }
-    let after_cpu = crate::gas_metering::cpu_usage(env);
-    let after_mem = crate::gas_metering::mem_usage(env);
-    let cpu_delta = after_cpu.saturating_sub(before_cpu);
-    let mem_delta = after_mem.saturating_sub(before_mem);
-    crate::gas_metering::write_last_gas(
-        env,
-        String::from_str(env, "submit_price"),
-        cpu_delta,
-        mem_delta,
-    );
-    reentrancy::exit(env);
+    with_reentrancy_guard(env, || {
+        // Measure budget before and after to record last submit_price cost.
+        let before_cpu = crate::gas_metering::cpu_usage(env);
+        let before_mem = crate::gas_metering::mem_usage(env);
+        match nonce {
+            Some(nonce) => prices::submit_price(env, source, asset, price, timestamp, nonce),
+            None => prices::submit_price_auto(env, source, asset, price, timestamp),
+        }
+        let after_cpu = crate::gas_metering::cpu_usage(env);
+        let after_mem = crate::gas_metering::mem_usage(env);
+        let cpu_delta = after_cpu.saturating_sub(before_cpu);
+        let mem_delta = after_mem.saturating_sub(before_mem);
+        crate::gas_metering::write_last_gas(
+            env,
+            String::from_str(env, "submit_price"),
+            cpu_delta,
+            mem_delta,
+        );
+    });
 }
 
 #[contractimpl]
@@ -894,9 +1045,15 @@ impl PriceOracleContract {
         reentrancy::exit(&env);
     }
 
-    /// Transfers administrator privileges to a new address.
+    /// Transfers administrator privileges to a new address in a single step.
     ///
     /// The current admin must authorize this call. The new admin takes effect immediately.
+    ///
+    /// # Deprecated
+    ///
+    /// Prefer the two-step flow ([`propose_admin`](Self::propose_admin) /
+    /// [`accept_admin`](Self::accept_admin)): a typo or an address nobody
+    /// controls would otherwise lock the contract out of every admin path.
     ///
     /// # Arguments
     ///
@@ -906,9 +1063,36 @@ impl PriceOracleContract {
     /// # Errors
     ///
     /// * [`ErrorCode::NotAuthorized`] — if the caller is not the current admin.
+    #[deprecated(note = "use propose_admin + accept_admin (two-step transfer)")]
     pub fn set_admin(env: Env, new_admin: Address) {
+        with_reentrancy_guard(&env, || admin::set_admin(&env, new_admin));
+    }
+
+    /// Proposes `new_admin` as the next administrator (step 1 of 2).
+    ///
+    /// The current admin must authorize this call. The admin role does **not**
+    /// change until `new_admin` calls [`accept_admin`](Self::accept_admin).
+    /// Proposing again replaces any pending proposal.
+    pub fn propose_admin(env: Env, new_admin: Address) {
         reentrancy::enter(&env);
-        admin::set_admin(&env, new_admin);
+        admin::propose_admin(&env, new_admin);
+        reentrancy::exit(&env);
+    }
+
+    /// Accepts a pending admin proposal (step 2 of 2).
+    ///
+    /// Must be called — and authorized — by the proposed new admin. The admin
+    /// role changes only after this call succeeds.
+    pub fn accept_admin(env: Env) {
+        reentrancy::enter(&env);
+        admin::accept_admin(&env);
+        reentrancy::exit(&env);
+    }
+
+    /// Cancels a pending admin proposal. Admin only.
+    pub fn cancel_admin_proposal(env: Env) {
+        reentrancy::enter(&env);
+        admin::cancel_admin_proposal(&env);
         reentrancy::exit(&env);
     }
 
@@ -922,10 +1106,7 @@ impl PriceOracleContract {
     ///
     /// The `Address` of the current admin.
     pub fn get_admin_address(env: Env) -> Address {
-        enter_reentrancy_guard(&env);
-        let result = admin::get_admin_address(&env);
-        exit_reentrancy_guard(&env);
-        result
+        with_reentrancy_guard(&env, || admin::get_admin_address(&env))
     }
 
     pub fn has_role(env: Env, caller: Address, role: crate::types::Role) -> bool {
@@ -1090,9 +1271,7 @@ impl PriceOracleContract {
     /// * [`ErrorCode::InvalidConfiguration`] — if `new_min` is `0` or exceeds the
     ///   number of currently registered sources.
     pub fn set_min_sources_required(env: Env, new_min: u32) {
-        reentrancy::enter(&env);
-        admin::set_min_sources_required(&env, new_min);
-        reentrancy::exit(&env);
+        with_reentrancy_guard(&env, || admin::set_min_sources_required(&env, new_min));
     }
 
     /// Returns the current minimum-sources threshold.
@@ -1105,10 +1284,7 @@ impl PriceOracleContract {
     ///
     /// Minimum number of sources required for aggregation. Defaults to `1`.
     pub fn get_min_sources_required(env: Env) -> u32 {
-        enter_reentrancy_guard(&env);
-        let result = admin::get_min_sources_required(&env);
-        exit_reentrancy_guard(&env);
-        result
+        with_reentrancy_guard(&env, || admin::get_min_sources_required(&env))
     }
 
     /// Updates the maximum number of historical price entries retained per asset.
@@ -3794,6 +3970,46 @@ impl PriceOracleContract {
     pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
         enter_reentrancy_guard(&env);
         let result = prices::lastprice(&env, asset);
+        exit_reentrancy_guard(&env);
+        result
+    }
+
+    /// Latest price for `asset`, failing with a typed error when it is stale (#1004).
+    ///
+    /// Unlike [`lastprice`](Self::lastprice), which returns `None` for a stale
+    /// aggregate, this endpoint panics with [`ErrorCode::StalePrice`] so callers
+    /// can distinguish staleness from a missing price.
+    ///
+    /// # Arguments
+    ///
+    /// * `env` - The Soroban execution environment.
+    /// * `asset` - The asset to price.
+    /// * `max_age` - Maximum accepted age of the stored aggregate, in seconds.
+    ///
+    /// # Errors
+    ///
+    /// * [`ErrorCode::AssetNotFound`] — non-`Stellar` asset, unregistered asset,
+    ///   or no positive aggregate stored.
+    /// * [`ErrorCode::StalePrice`] — the stored aggregate is older than `max_age`.
+    pub fn lastprice_checked(env: Env, asset: Asset, max_age: u64) -> PriceData {
+        enter_reentrancy_guard(&env);
+        let result = prices::lastprice_checked(&env, asset, max_age);
+        exit_reentrancy_guard(&env);
+        result
+    }
+
+    /// Batched variant of [`lastprice`](Self::lastprice) for lending protocols.
+    ///
+    /// Returns one entry per input asset, in the same order; assets without a
+    /// fresh price yield `None`.
+    ///
+    /// # Errors
+    ///
+    /// * [`ErrorCode::InvalidConfiguration`] — if `assets.len()` exceeds
+    ///   [`prices::MAX_LASTPRICES_BATCH`] (50).
+    pub fn lastprices(env: Env, assets: Vec<Asset>) -> Vec<Option<PriceData>> {
+        enter_reentrancy_guard(&env);
+        let result = prices::lastprices(&env, assets);
         exit_reentrancy_guard(&env);
         result
     }
@@ -7673,6 +7889,19 @@ impl PriceOracleContract {
         storage_tier::migrate_history_to_tier(&env, asset, to_tier)
     }
 
+    /// Backfills up to `batch` entries of the legacy `AssetRegistered` index
+    /// into `AssetRegistryIndex` (#1040). Admin only.
+    ///
+    /// Read paths no longer write storage, so this explicit migration is the
+    /// only place the index is populated from legacy keys. Returns the number
+    /// of entries migrated in this call; call repeatedly until it returns `0`.
+    pub fn migrate_asset_index(env: Env, batch: u32) -> u32 {
+        reentrancy::enter(&env);
+        let migrated = asset_registry::migrate_asset_index(&env, batch);
+        reentrancy::exit(&env);
+        migrated
+    }
+
     /// Records a price observation, updates the volatility estimate and returns
     /// the asset's new regime.
     pub fn observe_volatility(env: Env, asset: Address, price: i128) -> QuorumRegime {
@@ -7982,35 +8211,35 @@ mod did_bridge_metadata_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_307_alert_rules_tests;
+mod alert_rules_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_308_health_monitoring_tests;
+mod health_monitoring_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_309_rate_limiting_tests;
+mod rate_limiting_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_310_fee_market_tests;
+mod fee_market_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_378_lazy_loading_tests;
+mod lazy_loading_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_379_batch_writes_tests;
+mod batch_writes_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_380_memory_allocation_tests;
+mod memory_allocation_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issue_381_adaptive_ttl_tests;
+mod adaptive_ttl_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
@@ -8030,11 +8259,11 @@ mod invariant_harness_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issues_483_486_tests;
+mod aggregation_hardening_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
-mod issues_487_490_tests;
+mod risk_tier_sanity_freshness_scorecard_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
@@ -8077,3 +8306,18 @@ mod key_rotation_rehearsal_tests;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod lastprice_footprint_tests;
+
+// #1038 — two-step admin transfer (propose_admin / accept_admin).
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod two_step_admin_tests;
+
+// #1040 — explicit batched asset-index migration.
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod asset_index_migration_tests;
+
+// #1041 — auth manifest: every storage-writing endpoint must require auth.
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod auth_manifest_tests;

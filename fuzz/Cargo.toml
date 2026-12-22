@@ -8,6 +8,10 @@ license = "MIT"
 [package.metadata]
 cargo-fuzz = true
 
+# `fuzz` is its own workspace root (as `cargo fuzz init` generates) so that the
+# `[profile.release]` below is honoured instead of being ignored by cargo.
+[workspace]
+
 [[bin]]
 name = "fuzz_aggregation"
 path = "fuzz_targets/fuzz_aggregation.rs"

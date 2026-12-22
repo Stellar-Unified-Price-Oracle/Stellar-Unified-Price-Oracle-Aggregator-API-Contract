@@ -968,5 +968,15 @@
     "class": "caller",
     "cause": "An argument is malformed or out of range.",
     "remediation": "Check the arguments against the endpoint's documented ranges."
+  },
+  "SacAddressMismatch": {
+    "class": "caller",
+    "cause": "The declared classic asset code and issuer do not derive the supplied SAC address.",
+    "remediation": "Supply the SAC address derived from the exact classic asset code and issuer."
+  },
+  "InvalidAssetCode": {
+    "class": "caller",
+    "cause": "The classic asset code is empty or longer than 12 characters.",
+    "remediation": "Use a non-empty classic asset code of at most 12 characters."
   }
 }

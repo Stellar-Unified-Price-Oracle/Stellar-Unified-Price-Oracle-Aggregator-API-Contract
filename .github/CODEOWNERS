@@ -26,3 +26,13 @@
 **/package.json                     @stellar-oracle/maintainers
 **/package-lock.json                @stellar-oracle/maintainers
 /.gitignore                         @stellar-oracle/maintainers
+
+# Core price-oracle modules (issue #993).
+# Changes to the core aggregation, storage, admin, source, error and type
+# modules require code-owner approval before merge to main.
+/contracts/price-oracle/src/prices.rs   @stellar-oracle/maintainers
+/contracts/price-oracle/src/storage.rs  @stellar-oracle/maintainers
+/contracts/price-oracle/src/admin.rs    @stellar-oracle/maintainers
+/contracts/price-oracle/src/sources.rs  @stellar-oracle/maintainers
+/contracts/price-oracle/src/errors.rs   @stellar-oracle/maintainers
+/contracts/price-oracle/src/types.rs    @stellar-oracle/maintainers
