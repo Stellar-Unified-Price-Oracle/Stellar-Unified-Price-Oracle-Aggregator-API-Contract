@@ -2,13 +2,13 @@ use soroban_sdk::{contracttype, panic_with_error, symbol_short, Address, Bytes, 
 
 use crate::events::{
     emit_admin_action, emit_initialized, emit_max_price_deviation_changed,
-    emit_timestamp_threshold_changed, AdminChangedEvent, AggCooldownChangedEvent,
-    AssetResolutionSetEvent, ContractUpgradedEvent, DecimalsChangedEvent, DescriptionChangedEvent,
-    DisputeWindowChangedEvent, EventsPerCallChangedEvent, HeartbeatIntervalChangedEvent,
-    HistoryPerAssetChangedEvent, InterpolationChangedEvent, MaxAggSourcesChangedEvent,
-    MaxHistoryChangedEvent, MaxSourcesChangedEvent, MinSourcesChangedEvent,
-    OptimisticBondChangedEvent, QueryRateLimitChangedEvent, ResolutionChangedEvent,
-    SubmitIntervalChangedEvent,
+    emit_timestamp_threshold_changed, AdminChangedEvent, AdminProposalCancelledEvent,
+    AdminProposedEvent, AggCooldownChangedEvent, AssetResolutionSetEvent, ContractUpgradedEvent,
+    DecimalsChangedEvent, DescriptionChangedEvent, DisputeWindowChangedEvent,
+    EventsPerCallChangedEvent, HeartbeatIntervalChangedEvent, HistoryPerAssetChangedEvent,
+    InterpolationChangedEvent, MaxAggSourcesChangedEvent, MaxHistoryChangedEvent,
+    MaxSourcesChangedEvent, MinSourcesChangedEvent, OptimisticBondChangedEvent,
+    QueryRateLimitChangedEvent, ResolutionChangedEvent, SubmitIntervalChangedEvent,
 };
 use crate::storage::{
     get_admin, read_oracle_sources, read_subscription_plans, write_subscription_plans,
@@ -360,6 +360,14 @@ pub fn upgrade(env: &Env, new_wasm_hash: soroban_sdk::BytesN<32>) {
     env.deployer().update_current_contract_wasm(new_wasm_hash);
 }
 
+/// One-step admin transfer.
+///
+/// # Deprecated
+/// Use the two-step flow (`propose_admin` / `accept_admin`) instead: a typo or
+/// an address nobody controls would otherwise permanently lock the contract
+/// out of every admin path. This entry point is retained for backwards
+/// compatibility and still requires the current admin's authorization.
+#[deprecated(note = "use propose_admin / accept_admin two-step transfer instead")]
 pub fn set_admin(env: &Env, new_admin: Address) {
     let admin = get_admin(env);
     admin.require_auth();
@@ -370,6 +378,73 @@ pub fn set_admin(env: &Env, new_admin: Address) {
     }
     .publish(env);
     emit_admin_action(env, symbol_short!("set_admin"), admin, Bytes::new(env));
+}
+
+/// Proposes a new admin. The current admin keeps all authority until the
+/// nominee calls `accept_admin`. Admin-only.
+pub fn propose_admin(env: &Env, new_admin: Address) {
+    let admin = get_admin(env);
+    admin.require_auth();
+    env.storage()
+        .persistent()
+        .set(&DataKey::PendingAdmin, &new_admin);
+    AdminProposedEvent {
+        current_admin: admin.clone(),
+        proposed_admin: new_admin.clone(),
+    }
+    .publish(env);
+    emit_admin_action(env, symbol_short!("prop_adm"), admin, Bytes::new(env));
+}
+
+/// Accepts a pending admin proposal. Must be called (and authorized) by the
+/// nominated address. Moves the pending admin into the active admin slot and
+/// clears the pending key.
+pub fn accept_admin(env: &Env) {
+    let pending: Address = env
+        .storage()
+        .persistent()
+        .get(&DataKey::PendingAdmin)
+        .unwrap_or_else(|| panic_with_error!(env, ErrorCode::NoPendingAdmin));
+    pending.require_auth();
+    let old_admin = get_admin(env);
+    env.storage().persistent().set(&DataKey::Admin, &pending);
+    env.storage().persistent().remove(&DataKey::PendingAdmin);
+    AdminChangedEvent {
+        old_admin: old_admin.clone(),
+        new_admin: pending.clone(),
+    }
+    .publish(env);
+    emit_admin_action(env, symbol_short!("acc_adm"), pending, Bytes::new(env));
+}
+
+/// Cancels an outstanding admin proposal. Admin-only. The active admin is
+/// unchanged.
+pub fn cancel_admin_proposal(env: &Env) {
+    let admin = get_admin(env);
+    admin.require_auth();
+    let pending: Address = env
+        .storage()
+        .persistent()
+        .get(&DataKey::PendingAdmin)
+        .unwrap_or_else(|| panic_with_error!(env, ErrorCode::NoPendingAdmin));
+    env.storage().persistent().remove(&DataKey::PendingAdmin);
+    AdminProposalCancelledEvent {
+        current_admin: admin.clone(),
+        proposed_admin: pending,
+    }
+    .publish(env);
+    emit_admin_action(env, symbol_short!("can_adm"), admin, Bytes::new(env));
+}
+
+/// Returns the currently proposed admin, if any.
+pub fn get_pending_admin(env: &Env) -> Option<Address> {
+    let key = DataKey::PendingAdmin;
+    if env.storage().persistent().has(&key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, LEDGER_THRESHOLD, LEDGER_BUMP);
+    }
+    env.storage().persistent().get(&key)
 }
 
 pub fn get_admin_address(env: &Env) -> Address {
@@ -1114,4 +1189,112 @@ pub fn set_compaction_threshold_bps(env: &Env, threshold_bps: u32) {
 /// Returns the current history compaction threshold in basis points (0 = disabled).
 pub fn get_compaction_threshold_bps(env: &Env) -> u32 {
     crate::history::get_compaction_threshold_bps(env)
+}
+
+#[cfg(test)]
+mod two_step_admin_tests {
+    use super::*;
+    use soroban_sdk::{testutils::Address as _, Env};
+
+    fn setup(env: &Env) -> (Address, Address) {
+        let admin = Address::generate(env);
+        let other = Address::generate(env);
+        env.storage().persistent().set(&DataKey::Admin, &admin);
+        (admin, other)
+    }
+
+    #[test]
+    fn propose_does_not_change_admin_until_accepted() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (admin, new_admin) = setup(&env);
+
+        propose_admin(&env, new_admin.clone());
+        assert_eq!(get_admin(&env), admin);
+        assert_eq!(get_pending_admin(&env), Some(new_admin.clone()));
+
+        accept_admin(&env);
+        assert_eq!(get_admin(&env), new_admin);
+        assert_eq!(get_pending_admin(&env), None);
+    }
+
+    #[test]
+    fn cancel_clears_proposal_and_keeps_admin() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (admin, new_admin) = setup(&env);
+
+        propose_admin(&env, new_admin);
+        cancel_admin_proposal(&env);
+        assert_eq!(get_admin(&env), admin);
+        assert_eq!(get_pending_admin(&env), None);
+    }
+
+    #[test]
+    #[should_panic]
+    fn accept_without_proposal_panics() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, _other) = setup(&env);
+        accept_admin(&env);
+    }
+
+    #[test]
+    #[should_panic]
+    fn cancel_without_proposal_panics() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, _other) = setup(&env);
+        cancel_admin_proposal(&env);
+    }
+
+    #[test]
+    #[should_panic]
+    fn accept_by_wrong_caller_panics() {
+        let env = Env::default();
+        let (admin, new_admin) = setup(&env);
+        let stranger = Address::generate(&env);
+
+        // Only the current admin may propose.
+        env.mock_auths(&[soroban_sdk::testutils::MockAuth {
+            address: &admin,
+            invoke: &soroban_sdk::testutils::MockAuthInvoke {
+                contract: &env.current_contract_address(),
+                fn_name: "propose_admin",
+                args: (new_admin.clone(),).into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+        propose_admin(&env, new_admin);
+
+        // A stranger cannot accept the proposal.
+        env.mock_auths(&[soroban_sdk::testutils::MockAuth {
+            address: &stranger,
+            invoke: &soroban_sdk::testutils::MockAuthInvoke {
+                contract: &env.current_contract_address(),
+                fn_name: "accept_admin",
+                args: ().into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+        accept_admin(&env);
+    }
+
+    #[test]
+    #[should_panic]
+    fn propose_by_non_admin_panics() {
+        let env = Env::default();
+        let (_admin, new_admin) = setup(&env);
+        let stranger = Address::generate(&env);
+        env.mock_auths(&[soroban_sdk::testutils::MockAuth {
+            address: &stranger,
+            invoke: &soroban_sdk::testutils::MockAuthInvoke {
+                contract: &env.current_contract_address(),
+                fn_name: "propose_admin",
+                args: (new_admin,).into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+        propose_admin(&env, new_admin);
+    }
 }
