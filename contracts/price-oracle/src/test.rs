@@ -6,7 +6,7 @@ use soroban_sdk::{
 };
 
 use crate::test_helpers::*;
-use crate::{Asset, AssetMetadataUpdate, PriceData, PriceEntry};
+use crate::{Asset, AssetMetadataUpdate, DataKey, PriceData, PriceEntry};
 
 #[test]
 fn test_initialize() {
@@ -986,6 +986,19 @@ fn test_sep40_resolution() {
 
     client.set_resolution(&300u32);
     assert_eq!(client.resolution(), 300u32);
+}
+
+#[test]
+fn test_sep40_resolution_uses_default_when_unconfigured() {
+    let e = Env::default();
+    let (client, _) = setup_contract(&e);
+
+    e.as_contract(&client.address, || {
+        e.storage().instance().remove(&DataKey::CfgResolution);
+        e.storage().persistent().remove(&DataKey::CfgResolution);
+    });
+
+    assert_eq!(client.resolution(), 0u32);
 }
 
 #[test]

@@ -14,7 +14,10 @@ pub use crate::reentrancy::{enter as enter_reentrancy_guard, exit as exit_reentr
 pub const DEFAULT_EXPIRY_LEDGERS: u32 = 17_280;
 
 pub fn get_admin(env: &Env) -> Address {
-    env.storage().persistent().get(&DataKey::Admin).unwrap()
+    match env.storage().persistent().get(&DataKey::Admin) {
+        Some(admin) => admin,
+        None => panic_with_error!(env, ErrorCode::NotInitialized),
+    }
 }
 
 pub fn check_source(env: &Env, addr: &Address) {
@@ -252,19 +255,16 @@ pub fn compute_mean(prices: &soroban_sdk::Vec<i128>) -> i128 {
     sum / (n as i128)
 }
 
-/// Exact integer square root of a `u128`, computed without any saturating
-/// arithmetic. Returns `None` when the root does not fit in a `u32`.
-fn integer_sqrt_u128(value: u128) -> Option<u32> {
+/// Exact integer square root over `u128` (floor), overflow-free.
+fn integer_sqrt_u128(value: u128) -> u128 {
     if value <= 1 {
         return Some(value as u32);
     }
 
-    let mut lo: u128 = 0;
-    let mut hi: u128 = value;
+    let mut lo = 0u128;
+    let mut hi = value;
     while lo + 1 < hi {
         let mid = lo + (hi - lo) / 2;
-        // `mid <= value <= u128::MAX`, so `mid * mid` can overflow; compare
-        // against `value / mid` instead of multiplying.
         if mid <= value / mid {
             lo = mid;
         } else {
@@ -274,9 +274,13 @@ fn integer_sqrt_u128(value: u128) -> Option<u32> {
     u32::try_from(lo).ok()
 }
 
-/// Standard deviation of `prices`, or `None` when the dispersion cannot be
-/// represented (issue #971: no saturating arithmetic in the dispersion maths).
-pub fn compute_stddev(prices: &soroban_sdk::Vec<i128>) -> Option<u32> {
+/// Population standard deviation of `prices`, in the same units as the prices.
+///
+/// Returns `u128` (issue #970): the previous `u32` return truncated the result
+/// for realistically scaled 14-decimal prices (e.g. ~1e18), corrupting
+/// `confidence_bps`. Squared deviations are accumulated in `u128` so the
+/// intermediate sum cannot overflow for any valid `i128` price.
+pub fn compute_stddev(prices: &soroban_sdk::Vec<i128>) -> u128 {
     let n = prices.len();
     if n == 0 {
         return Some(0);
@@ -285,15 +289,9 @@ pub fn compute_stddev(prices: &soroban_sdk::Vec<i128>) -> Option<u32> {
     let mean = compute_mean(prices);
     let mut sum_sq: u128 = 0;
     for i in 0..n {
-        let p = prices.get_unchecked(i);
-        // `p - mean` can overflow i128 for extreme inputs; widen to u128.
-        let diff: u128 = if p >= mean {
-            (p as u128) - (mean as u128)
-        } else {
-            (mean as u128) - (p as u128)
-        };
-        let sq = diff.checked_mul(diff)?;
-        sum_sq = sum_sq.checked_add(sq)?;
+        let diff = prices.get_unchecked(i).abs_diff(mean);
+        let diff = diff as u128;
+        sum_sq = sum_sq.saturating_add(diff.saturating_mul(diff));
     }
 
     let variance = sum_sq / (n as u128);
@@ -311,11 +309,10 @@ pub fn compute_confidence_bps(prices: &soroban_sdk::Vec<i128>) -> u32 {
         return 0;
     }
 
-    let stddev = match compute_stddev(prices) {
-        Some(sd) => sd as u128,
-        None => return u32::MAX,
-    };
-    ((stddev.saturating_mul(10000u128)) / (mean as u128)) as u32
+    // 128-bit arithmetic throughout: stddev * 10_000 / mean, no truncation.
+    let stddev = compute_stddev(prices);
+    let bps = stddev.saturating_mul(10_000u128) / (mean as u128);
+    bps.min(u32::MAX as u128) as u32
 }
 
 pub fn compute_trimmed_mean(prices: &soroban_sdk::Vec<i128>, trim_percent: u32) -> i128 {

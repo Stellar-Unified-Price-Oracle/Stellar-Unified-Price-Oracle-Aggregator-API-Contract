@@ -4,7 +4,7 @@ use crate::admin::{
     get_aggregation_cooldown, get_aggregation_method, get_asset_resolution, get_decimals,
     get_max_aggregation_sources, get_max_events_per_call, get_max_history_length,
     get_max_history_per_asset, get_min_sources_required, get_min_submission_interval,
-    get_timestamp_threshold,
+    get_timestamp_threshold, DEFAULT_RESOLUTION,
 };
 use crate::assets::{
     get_price_bounds, is_asset_paused, is_circuit_breaker_tripped, trip_circuit_breaker,
@@ -1989,7 +1989,7 @@ pub fn lastprice(env: &Env, asset: Asset) -> Option<PriceData> {
         .storage()
         .instance()
         .get(&DataKey::CfgResolution)
-        .unwrap_or(crate::types::DEFAULT_RESOLUTION);
+        .unwrap_or(DEFAULT_RESOLUTION);
     if resolution > 0 {
         let ledger_time = env.ledger().timestamp();
         if result.timestamp.saturating_add(resolution as u64) < ledger_time {
