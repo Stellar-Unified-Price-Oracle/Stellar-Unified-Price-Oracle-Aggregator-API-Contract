@@ -101,5 +101,5 @@ the old and new tier, the mandatory reason and the ledger.
 
 | Code | Name | Meaning |
 |---|---|---|
-| 185 | `InvalidRiskTier` | A registered asset has no valid tier and enforcement is being turned on |
+| 200 | `InvalidRiskTier` | A registered asset has no valid tier and enforcement is being turned on |
 | 10 | `InvalidConfiguration` | The reason exceeded 256 characters |

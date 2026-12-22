@@ -93,12 +93,14 @@ pub fn extend_emergency_pause(env: &Env, additional_ledgers: u32) {
     let admin = get_admin(env);
     admin.require_auth();
 
-    let mut emergency_pause: EmergencyPause = env
+    let mut emergency_pause: EmergencyPause = match env
         .storage()
         .persistent()
         .get(&DataKey::EmergencyPauseEntry)
-        .ok_or_else(|| panic_with_error!(env, ErrorCode::InvalidConfiguration))
-        .unwrap();
+    {
+        Some(pause) => pause,
+        None => panic_with_error!(env, ErrorCode::InvalidConfiguration),
+    };
 
     let current_ledger = env.ledger().sequence();
 
@@ -142,12 +144,14 @@ pub fn cancel_emergency_pause(env: &Env) {
     let admin = get_admin(env);
     admin.require_auth();
 
-    let emergency_pause: EmergencyPause = env
+    let emergency_pause: EmergencyPause = match env
         .storage()
         .persistent()
         .get(&DataKey::EmergencyPauseEntry)
-        .ok_or_else(|| panic_with_error!(env, ErrorCode::InvalidConfiguration))
-        .unwrap();
+    {
+        Some(pause) => pause,
+        None => panic_with_error!(env, ErrorCode::InvalidConfiguration),
+    };
 
     // Clear emergency pause state
     env.storage()

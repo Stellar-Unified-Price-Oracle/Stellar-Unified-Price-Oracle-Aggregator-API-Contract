@@ -83,7 +83,10 @@ pub fn explain_aggregate(
     let len = sources.len();
     let mut i: u32 = 0;
     while i < len {
-        let source = sources.get(i).unwrap();
+        let source = match sources.get(i) {
+            Some(source) => source,
+            None => break,
+        };
         let is_eligible = eligible.get(i).unwrap_or(false);
         let is_included = included.get(i).unwrap_or(false);
 
