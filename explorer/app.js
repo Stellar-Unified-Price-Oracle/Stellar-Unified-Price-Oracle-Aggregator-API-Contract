@@ -161,11 +161,122 @@ const dom = {
   feedAsset: document.getElementById('feedAsset'),
   loadFeedBtn: document.getElementById('loadFeedBtn'),
   feedOutput: document.getElementById('feedOutput'),
+  reflectorReportOutput: document.getElementById('reflectorReportOutput'),
+  loadReflectorReportBtn: document.getElementById('loadReflectorReportBtn'),
 };
 
 const explorerConfig = window.ORACLE_EXPLORER_CONFIG || {};
 dom.rpcUrl.value = explorerConfig.rpcUrl || dom.rpcUrl.value;
 dom.contractId.value = explorerConfig.contractId || dom.contractId.value;
+
+const DEFAULT_INDEXER_BASE_URL = 'http://localhost:8080';
+
+function getIndexerBaseUrl() {
+  const configured = explorerConfig.indexerBaseUrl || '';
+  return String(configured).trim().replace(/\/+$/, '') || DEFAULT_INDEXER_BASE_URL;
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatDeviationBps(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '—';
+  const sign = num > 0 ? '+' : '';
+  return `${sign}${num.toFixed(2)} bps`;
+}
+
+function renderReflectorReport(report) {
+  if (!dom.reflectorReportOutput) return;
+
+  const rows = Array.isArray(report?.rows)
+    ? report.rows
+    : Array.isArray(report?.assets)
+      ? report.assets
+      : Array.isArray(report)
+        ? report
+        : [];
+
+  if (rows.length === 0) {
+    dom.reflectorReportOutput.innerHTML =
+      '<p class="empty-state">No Reflector deviation report has been published yet.</p>';
+    return;
+  }
+
+  const meta = [];
+  if (report?.period_start) meta.push(`Period: ${escapeHtml(report.period_start)}`);
+  if (report?.period_end) meta.push(`to ${escapeHtml(report.period_end)}`);
+  if (report?.generated_at) meta.push(`Generated: ${escapeHtml(report.generated_at)}`);
+
+  const body = rows
+    .map((row) => {
+      const asset = row.asset ?? row.asset_address ?? row.symbol ?? '—';
+      const oraclePrice = row.oracle_price ?? row.oraclePrice ?? '—';
+      const reflectorPrice = row.reflector_price ?? row.reflectorPrice ?? '—';
+      const deviation = row.deviation_bps ?? row.deviationBps ?? null;
+      const samples = row.samples ?? row.sample_count ?? row.sampleCount ?? '—';
+      return `
+        <tr>
+          <td>${escapeHtml(asset)}</td>
+          <td>${escapeHtml(oraclePrice)}</td>
+          <td>${escapeHtml(reflectorPrice)}</td>
+          <td>${escapeHtml(formatDeviationBps(deviation))}</td>
+          <td>${escapeHtml(samples)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  dom.reflectorReportOutput.innerHTML = `
+    ${meta.length ? `<p class="report-meta">${meta.join(' · ')}</p>` : ''}
+    <table class="reflector-report-table">
+      <thead>
+        <tr>
+          <th>Asset</th>
+          <th>Oracle Price</th>
+          <th>Reflector Price</th>
+          <th>Deviation (bps)</th>
+          <th>Samples</th>
+        </tr>
+      </thead>
+      <tbody>${body}</tbody>
+    </table>
+  `;
+}
+
+async function loadReflectorReport() {
+  if (!dom.reflectorReportOutput) return;
+
+  dom.reflectorReportOutput.textContent = 'Loading Reflector deviation report...';
+  try {
+    const response = await fetch(`${getIndexerBaseUrl()}/api/reflector-report`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (response.status === 404) {
+      dom.reflectorReportOutput.innerHTML =
+        '<p class="empty-state">No Reflector deviation report has been published yet.</p>';
+      return;
+    }
+    if (!response.ok) {
+      throw new Error(`Indexer responded with HTTP ${response.status}`);
+    }
+    const report = await response.json();
+    renderReflectorReport(report);
+  } catch (error) {
+    dom.reflectorReportOutput.innerHTML = `
+      <p class="error-state">Unable to load the Reflector deviation report: ${escapeHtml(
+        error instanceof Error ? error.message : String(error),
+      )}</p>
+    `;
+  }
+}
+=======
 
 function populateMethods() {
   const options = Object.entries(METHOD_METADATA)
@@ -413,6 +524,9 @@ dom.modeSelect.addEventListener('change', renderArgs);
 dom.errorLookupBtn.addEventListener('click', () => errorLookup(dom.errorCodeInput.value));
 dom.callBtn.addEventListener('click', callContract);
 dom.loadFeedBtn.addEventListener('click', loadLiveFeed);
+if (dom.loadReflectorReportBtn) {
+  dom.loadReflectorReportBtn.addEventListener('click', loadReflectorReport);
+}
 dom.resetBtn.addEventListener('click', () => {
   dom.responseOutput.textContent = '{}';
   dom.errorLookupOutput.textContent = 'Enter an error code';
@@ -426,3 +540,6 @@ dom.resetBtn.addEventListener('click', () => {
 populateMethods();
 renderArgs();
 errorLookup(50);
+if (dom.reflectorReportOutput) {
+  loadReflectorReport();
+}

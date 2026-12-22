@@ -1,0 +1,126 @@
+name: Bug report
+description: Report a bug in the price oracle contract
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for filing a bug report. Please fill in every required field so
+        maintainers can reproduce the problem. Do not include private keys,
+        seed phrases, API tokens, or production credentials — redact sensitive
+        values before filing.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: A clear description of what the bug is.
+    validations:
+      required: true
+
+  - type: input
+    id: commit-sha
+    attributes:
+      label: Commit SHA
+      description: The commit you observed the bug on (`git rev-parse HEAD`).
+      placeholder: e.g. 4f2a1c9
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction-steps
+    attributes:
+      label: Steps to reproduce
+      description: Steps to reproduce, including the function called and input values.
+      placeholder: |
+        1. Call `get_price(asset_pair = "XLM/USD")`
+        2. ...
+    validations:
+      required: true
+
+  - type: input
+    id: command
+    attributes:
+      label: Command run
+      description: The exact command that triggers the bug.
+      placeholder: e.g. cargo test -p price-oracle -- --nocapture
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual-behavior
+    attributes:
+      label: Actual behavior
+      description: What actually happened, including any error code (e.g. `Error(Contract, #2)`).
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant logs, panic output, or stack traces. Redact secrets.
+      render: shell
+    validations:
+      required: true
+
+  - type: input
+    id: error-code
+    attributes:
+      label: Error code
+      description: If the contract panicked, include the error code (e.g. `Error(Contract, #2)`).
+    validations:
+      required: false
+
+  - type: input
+    id: rust-version
+    attributes:
+      label: Rust version
+      description: Output of `rustc --version`.
+    validations:
+      required: false
+
+  - type: input
+    id: soroban-sdk-version
+    attributes:
+      label: Soroban SDK version
+      description: Version from Cargo.toml.
+    validations:
+      required: false
+
+  - type: input
+    id: network
+    attributes:
+      label: Network / test setup
+      description: Network (testnet/mainnet) and test setup used.
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Additional context
+      description: Anything else relevant.
+    validations:
+      required: false
+
+  - type: markdown
+    attributes:
+      value: |
+        If the fix adds or changes on-chain behavior, it needs an ADR and a
+        size/cost budget — see
+        [CONTRIBUTING: ADR and size/cost budget for new on-chain features](../CONTRIBUTING.md#adr-and-size-cost-budget-for-new-on-chain-features).
+
+        Production consumers integrating with the oracle should prefix the title
+        with `[Integration]` and include the contract ID, network, function and
+        inputs, expected vs. actual result, timestamp (UTC) and ledger sequence,
+        a minimal reproduction, and SDK/consumer version details.

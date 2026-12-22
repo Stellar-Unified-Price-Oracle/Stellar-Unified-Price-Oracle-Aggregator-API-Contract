@@ -8,7 +8,8 @@
 #   stellar-cli 26.1.0                        (prebuilt binary, as in
 #                                              .github/workflows/testnet-lifecycle.yml)
 #   Kani                                      (prebuilt release bundle)
-#   jq                                        (used by the gate scripts)
+#   jq, gh                                    (used by the gate scripts / PR flow)
+#   wasm32v1-none target, pytest              (#991)
 #
 # Idempotent: an already-installed tool at the pinned version is left alone.
 # Set SKIP_KANI=1 to skip the (large) Kani download.
@@ -26,14 +27,25 @@ KANI_VERSION="0.56.0"
 step() { printf '\n==> %s\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-step "System packages (jq, build essentials)"
-if ! have jq; then
+step "System packages (jq, gh, build essentials)"
+if ! have jq || ! have gh; then
   if have sudo; then
     sudo apt-get update -qq
-    sudo apt-get install -y -qq jq build-essential pkg-config libssl-dev
+    sudo apt-get install -y -qq jq gh build-essential pkg-config libssl-dev
   else
-    echo "devcontainer-tools: jq missing and no sudo; install it manually" >&2
+    echo "devcontainer-tools: jq/gh missing and no sudo; install them manually" >&2
   fi
+fi
+
+step "wasm32v1-none target"
+if ! rustup target list --installed 2>/dev/null | grep -qx wasm32v1-none; then
+  rustup target add wasm32v1-none
+fi
+
+step "pytest"
+if ! python3 -m pytest --version >/dev/null 2>&1; then
+  python3 -m pip install --quiet --user pytest || \
+    echo "devcontainer-tools: pytest missing and pip install failed; install it manually" >&2
 fi
 
 step "cargo-nextest ${CARGO_NEXTEST_VERSION}"

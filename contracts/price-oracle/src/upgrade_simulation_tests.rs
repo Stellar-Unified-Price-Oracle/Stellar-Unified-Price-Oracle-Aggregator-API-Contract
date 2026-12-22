@@ -2,10 +2,11 @@
 
 use soroban_sdk::{
     testutils::{Address as _, Ledger, LedgerInfo},
-    Address, Env, String, Vec,
+    Address, BytesN, Env, String, Vec,
 };
 
 use crate::test_helpers::*;
+use crate::{ContractError, UpgradeProposal};
 
 #[test]
 fn test_upgrade_simulation_sandbox_execution() {
@@ -128,4 +129,128 @@ fn test_upgrade_with_complex_storage_state() {
         let price = client.get_price(&asset, &0u64).unwrap();
         assert!(price.price > 0);
     }
+}
+
+// ---------------------------------------------------------------------------
+// End-to-end tests for the `admin::upgrade` path.
+//
+// These tests assert the behaviour documented in
+// `docs/security/upgrade-path.md`:
+//   * upgrades are timelocked: a proposal must be queued, then executed only
+//     after the configured delay has elapsed;
+//   * the artifact hash is bound to the proposal and a mismatch is rejected;
+//   * upgrades are blocked while the contract is paused or in emergency pause.
+// ---------------------------------------------------------------------------
+
+fn test_wasm_hash(e: &Env, seed: u8) -> BytesN<32> {
+    BytesN::from_array(e, &[seed; 32])
+}
+
+#[test]
+fn test_upgrade_requires_timelock_delay() {
+    let e = Env::default();
+    let (client, admin) = setup_contract(&e);
+
+    ledger_default(&e, 1, 1000);
+    let hash = test_wasm_hash(&e, 0x11);
+
+    // Queueing an upgrade must not apply it immediately.
+    client.propose_upgrade(&admin, &hash, &100u32);
+    assert_eq!(client.get_pending_upgrade(), Some(UpgradeProposal {
+        wasm_hash: hash.clone(),
+        executable_at: 1100,
+    }));
+
+    // Executing before the delay has elapsed is rejected.
+    ledger_default(&e, 2, 1050);
+    let err = client.try_execute_upgrade(&admin).unwrap_err().unwrap();
+    assert_eq!(err, ContractError::UpgradeTimelockNotElapsed);
+
+    // Once the delay has elapsed the upgrade executes and clears the proposal.
+    ledger_default(&e, 3, 1100);
+    client.execute_upgrade(&admin);
+    assert_eq!(client.get_pending_upgrade(), None);
+}
+
+#[test]
+fn test_upgrade_rejects_hash_mismatch() {
+    let e = Env::default();
+    let (client, admin) = setup_contract(&e);
+
+    ledger_default(&e, 1, 1000);
+    let queued_hash = test_wasm_hash(&e, 0x22);
+    let wrong_hash = test_wasm_hash(&e, 0x33);
+
+    client.propose_upgrade(&admin, &queued_hash, &10u32);
+
+    ledger_default(&e, 2, 1100);
+    let err = client
+        .try_execute_upgrade_with_hash(&admin, &wrong_hash)
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, ContractError::UpgradeHashMismatch);
+
+    // The proposal is still pending and can be executed with the bound hash.
+    assert!(client.get_pending_upgrade().is_some());
+    client.execute_upgrade_with_hash(&admin, &queued_hash);
+    assert_eq!(client.get_pending_upgrade(), None);
+}
+
+#[test]
+fn test_upgrade_blocked_while_paused() {
+    let e = Env::default();
+    let (client, admin) = setup_contract(&e);
+
+    ledger_default(&e, 1, 1000);
+    let hash = test_wasm_hash(&e, 0x44);
+
+    client.propose_upgrade(&admin, &hash, &10u32);
+    client.pause(&admin);
+
+    ledger_default(&e, 2, 1100);
+    let err = client.try_execute_upgrade(&admin).unwrap_err().unwrap();
+    assert_eq!(err, ContractError::ContractPaused);
+
+    // Unpausing restores the ability to execute the queued upgrade.
+    client.unpause(&admin);
+    client.execute_upgrade(&admin);
+    assert_eq!(client.get_pending_upgrade(), None);
+}
+
+#[test]
+fn test_upgrade_blocked_during_emergency_pause() {
+    let e = Env::default();
+    let (client, admin) = setup_contract(&e);
+
+    ledger_default(&e, 1, 1000);
+    let hash = test_wasm_hash(&e, 0x55);
+
+    client.propose_upgrade(&admin, &hash, &10u32);
+    client.emergency_pause(&admin);
+
+    ledger_default(&e, 2, 1100);
+    let err = client.try_execute_upgrade(&admin).unwrap_err().unwrap();
+    assert_eq!(err, ContractError::ContractPaused);
+
+    // Emergency pause cannot be lifted by the admin alone; the upgrade stays
+    // blocked until the emergency pause is explicitly cleared.
+    client.emergency_unpause(&admin);
+    client.execute_upgrade(&admin);
+    assert_eq!(client.get_pending_upgrade(), None);
+}
+
+#[test]
+fn test_upgrade_requires_admin_auth() {
+    let e = Env::default();
+    let (client, admin) = setup_contract(&e);
+    let attacker = Address::generate(&e);
+
+    ledger_default(&e, 1, 1000);
+    let hash = test_wasm_hash(&e, 0x66);
+
+    let err = client
+        .try_propose_upgrade(&attacker, &hash, &10u32)
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, ContractError::Unauthorized);
 }

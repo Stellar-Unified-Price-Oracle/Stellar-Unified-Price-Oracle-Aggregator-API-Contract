@@ -16,6 +16,9 @@ fn test_initialize() {
     let (env, client) = setup();
     let admin = Address::generate(&env);
     client.initialize(&admin, &18u32);
+    assert_eq!(client.get_admin(), admin);
+    assert_eq!(client.get_decimals(), 18u32);
+    assert_eq!(client.get_sources().len(), 0);
 }
 
 #[test]
@@ -34,7 +37,10 @@ fn test_add_and_remove_source() {
     let source = Address::generate(&env);
     client.initialize(&admin, &18u32);
     client.add_source(&source);
+    assert_eq!(client.get_sources().len(), 1);
+    assert_eq!(client.get_sources().get(0).unwrap(), source);
     client.remove_source(&source);
+    assert_eq!(client.get_sources().len(), 0);
 }
 
 #[test]

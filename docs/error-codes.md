@@ -443,31 +443,68 @@ Error(Contract, #15)
 
 ---
 
-## Additional Codes
+## 185–191: price bounds and corrections
+
+| Code | Name | Meaning |
+|---|---|---|
+| 185 | `InvalidBoundOrdering` | Soft and hard price bounds are not correctly ordered (#484) |
+| 186 | `InvalidDeferralPolicy` | The configured price deferral policy is outside its limits (#485) |
+| 187 | `InvalidCorrectionReason` | A correction reason is empty or too long (#486) |
+| 188 | `CorrectionLimitReached` | The per-asset price correction cap has been reached (#486) |
+| 189 | `AggregateRejectedByBounds` | The submitted value is outside the asset's hard bounds (#484, #486) |
+| 190 | `CorrectionWindowExpired` | The aggregate is older than the allowed correction window (#486) |
+| 191 | `RevisionNotFound` | The requested price revision does not exist (#486) |
+
+**Resolution**
+- **185** — set bounds satisfying `hard_min <= soft_min <= soft_max <= hard_max`.
+- **186** — use quorum, window, and deferral values within the documented limits.
+- **187** — provide a non-empty reason within the documented length limit.
+- **188** — no further corrections are allowed for this asset; publish a new aggregate.
+- **189** — submit a value within the hard bounds or have the admin review them.
+- **190** — publish a new aggregate; corrections are only allowed within the window.
+- **191** — read the revision chain and use an existing index.
+
+## 200–205: risk tiers, sanity relations, freshness and scorecards
+
+| Code | Name | Meaning |
+|---|---|---|
+| 200 | `InvalidRiskTier` | The supplied risk tier is not one of the defined tiers |
+| 201 | `InvalidSanityRelation` | A sanity relation names an unregistered or invalidly repeated asset (#488) |
+| 202 | `InvalidSanityTolerance` | A sanity tolerance is `0` or above `10000` bps (#488) |
+| 203 | `InvalidFreshnessWindow` | A freshness window exceeds `604800` seconds (#489) |
+| 204 | `InvalidScorecardConfig` | A scorecard window or threshold is outside its bounds (#490) |
+| 205 | `InvalidSanityRatio` | A peg ratio has a non-positive numerator or a zero denominator (#488) |
+
+**Resolution**
+- **200** — supply one of the defined risk tiers.
+- **201** — register the assets and define each relation with distinct assets.
+- **202** — use a tolerance in `1..=10000` bps.
+- **203** — use a window of at most one week, or `0` to clear it.
+- **204** — keep the scorecard windows and thresholds within their documented bounds.
+- **205** — supply a positive ratio numerator and a non-zero denominator.
+
+## 227–228: classic asset to SAC mapping
+
+| Code | Name | Meaning |
+|---|---|---|
+| 227 | `SacAddressMismatch` | The classic asset code and issuer do not derive the supplied SAC address (#861) |
+| 228 | `InvalidAssetCode` | The classic asset code is empty or longer than 12 characters (#861) |
+
+**Resolution**
+- **227** — provide the SAC address derived from the exact classic asset code and issuer.
+- **228** — use a non-empty classic asset code of at most 12 characters.
+
+## Other common codes
 
 | Code | Name | Meaning |
 |---|---|---|
 | 30 | `RecordsLimitExceeded` | A query response exceeds its fixed result-size limit |
 | 118 | `InvalidPageSize` | A pagination limit is outside the allowed range |
-| 185 | `InvalidRiskTier` | A registered asset has no valid risk tier and enforcement is being turned on (#487) |
-| 186 | `InvalidSanityRelation` | A self-relation, degenerate triangle, duplicate pair, or unregistered peer (#488) |
-| 187 | `InvalidSanityTolerance` | A sanity tolerance is `0` or above `10000` bps (#488) |
-| 188 | `InvalidFreshnessWindow` | A freshness window exceeds `604800` seconds (#489) |
-| 189 | `InvalidScorecardConfig` | A scorecard window or threshold is outside its bounds (#490) |
-| 190 | `InvalidSanityRatio` | A peg ratio has a non-positive numerator or a zero denominator (#488) |
 | 194 | `InvalidPageCursor` | An asset pagination cursor no longer identifies a registered asset |
 
 **Resolution**
 - **30** — reduce the response size or use the paginated endpoint.
 - **118** — use a page size between 1 and 50.
-- **185** — assign a tier to every registered asset with `set_asset_risk_tier`
-  before calling `set_risk_tier_enforcement(true)`.
-- **186** — name two distinct registered assets; a triangular cross needs three.
-- **187** — use a tolerance in `1..=10000` bps.
-- **188** — use a window of at most one week, or `0` to clear it.
-- **189** — keep `1 <= short_window <= long_window <= 512`, with
-  `cold_start_samples <= long_window` and non-zero tolerance and cap.
-- **190** — supply a positive ratio numerator and a non-zero denominator.
 - **194** — restart `assets_paginated` with a `None` cursor after a registry change removed the cursor asset.
 
 ---

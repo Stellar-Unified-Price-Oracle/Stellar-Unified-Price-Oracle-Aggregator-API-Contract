@@ -1,0 +1,9 @@
+# Network configuration for the oracle contract (#990).
+# The WASM size limit is read from here by `make size-gate` so the gate and
+# the network agree on a single source of truth.
+
+[mainnet]
+wasm_size_limit_bytes = 65536
+
+[testnet]
+wasm_size_limit_bytes = 65536
