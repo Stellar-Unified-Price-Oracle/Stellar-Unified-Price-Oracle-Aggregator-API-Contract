@@ -1,5 +1,10 @@
 # Error Code Registry
 
+<!-- GENERATED FILE — DO NOT EDIT BY HAND. -->
+<!-- Regenerate with: python3 scripts/devx/gen_error_registry.py -->
+<!-- Source of truth: contracts/price-oracle/src/errors.rs (ErrorCode enum). -->
+<!-- CI runs the generator in --check mode and fails on drift. -->
+
 > The authoritative, generated registry (with remediation for every code) is [errors/REGISTRY.md](errors/REGISTRY.md) / [errors/registry.json](errors/registry.json).
 
 All contract errors are defined in `contracts/price-oracle/src/errors.rs` as the `ErrorCode` enum.
@@ -520,3 +525,18 @@ match result {
 
 For off-chain consumers (TypeScript, Python, etc.) compare the error code integer against
 the table above to present a human-readable message.
+
+---
+
+## Regenerating this file
+
+This document is generated from the `ErrorCode` enum in
+`contracts/price-oracle/src/errors.rs`. Do not edit it by hand.
+
+```bash
+python3 scripts/devx/gen_error_registry.py
+```
+
+CI runs the same script with `--check` and fails the build if the checked-in file
+drifts from `errors.rs`. After adding, removing, or renumbering a variant, run the
+command above and commit the result.

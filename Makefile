@@ -254,6 +254,13 @@ trust-boundary: rpc-gate indexer-trust tx-review-gate redaction-gate
 	python3 -m pytest services/rpc_guard services/indexer services/tx_review \
 		services/evidence_redaction -q
 
+# #1058: the error-code registry is generated from errors.rs. Fails if
+# docs/error-codes.md, docs/errors/REGISTRY.md, docs/errors/registry.json or
+# docs/errors/errors.lock.json are stale, or if codes collide or were renumbered.
+# Regenerate with: python3 scripts/devx/gen_error_registry.py
+error-registry-check:
+	python3 scripts/devx/gen_error_registry.py --check
+
 # #620: disaster recovery restoration evidence drill. Restores a
 # production-shaped off-chain state backup into an isolated environment and
 # records completeness checks (checksums, schema version, reconciled ledger

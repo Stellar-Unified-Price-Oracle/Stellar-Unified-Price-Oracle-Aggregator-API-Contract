@@ -2,6 +2,10 @@
 
 This guide covers running and operating the oracle service in production.
 
+> New to the oracle? Start with the
+> [testnet quickstart](operators/quickstart.md) for a step-by-step walkthrough
+> from key generation to your first accepted submission.
+
 ## Sources
 
 Sources submit price data to the oracle contract. Each source client is

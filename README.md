@@ -105,6 +105,8 @@ console.log(Number(data.price) / 10 ** 14, data.timestamp);
 - Runnable example: [examples/web/src/lastprice.js](examples/web/src/lastprice.js)
 - SDKs: [sdk/](sdk/) (TypeScript, Python, Rust, Go) · [examples/](examples/)
 - API reference: [docs/abi.md](docs/abi.md) · SEP-40: [docs/sep40-conformance.md](docs/sep40-conformance.md)
+- SEP-40 conformance table (implemented functions, staleness, `None`): [docs/sep40.md](docs/sep40.md)
+- Consumer integration guide (safely reading `lastprice` from another contract): [docs/consumer-integration.md](docs/consumer-integration.md)
 - Errors: [docs/error-codes.md](docs/error-codes.md) · scaling: [docs/price-scaling.md](docs/price-scaling.md)
 - Semantics: [docs/aggregation-semantics.md](docs/aggregation-semantics.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
@@ -120,6 +122,7 @@ console.log(Number(data.price) / 10 ** 14, data.timestamp);
    [signed adapters](docs/signed-price-adapters.md).
 
 - Operations: [runbook](docs/runbook.md) · [operators](docs/operators.md) · [key rotation](docs/operations/source-key-rotation.md)
+- Quickstart (key generation to first accepted submission): [docs/operators/quickstart.md](docs/operators/quickstart.md)
 - Reliability: [docs/source-reliability-score.md](docs/source-reliability-score.md) · [docs/source-scorecards.md](docs/source-scorecards.md)
 - Deployment record: [docs/deployment.md](docs/deployment.md) · SLA: [docs/SLA.md](docs/SLA.md)
 
