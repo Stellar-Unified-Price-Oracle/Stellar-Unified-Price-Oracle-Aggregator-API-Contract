@@ -45,7 +45,10 @@ fn test_version_increments_on_price_change() {
     });
     client.submit_price(&source, &asset, &1_000_000i128, &1100u64);
     let v2 = client.get_aggregate_with_version(&asset);
-    assert_eq!(v2.version, 1u32, "version must not change when price is unchanged");
+    assert_eq!(
+        v2.version, 1u32,
+        "version must not change when price is unchanged"
+    );
 
     // Third submission with different price — version must increment.
     e.ledger().set(soroban_sdk::testutils::LedgerInfo {
@@ -61,7 +64,10 @@ fn test_version_increments_on_price_change() {
     client.submit_price(&source, &asset, &2_000_000i128, &1200u64);
     let v3 = client.get_aggregate_with_version(&asset);
     assert_eq!(v3.aggregate.price, 2_000_000i128);
-    assert_eq!(v3.version, 2u32, "version must increment when price changes");
+    assert_eq!(
+        v3.version, 2u32,
+        "version must increment when price changes"
+    );
 }
 
 /// Version is consistent between get_aggregate_with_version and get_price.
@@ -117,7 +123,11 @@ fn test_version_monotonic_across_multiple_changes() {
         });
         client.submit_price(&source, &asset, &p, &(1000u64 + i as u64 * 100));
         let v = client.get_aggregate_with_version(&asset);
-        assert!(v.version > last_version, "version must increase at step {}", i);
+        assert!(
+            v.version > last_version,
+            "version must increase at step {}",
+            i
+        );
         last_version = v.version;
     }
 }
@@ -148,7 +158,12 @@ fn test_compact_history_disabled_noop() {
             min_persistent_entry_ttl: 10,
             max_entry_ttl: 6_312_000,
         });
-        client.submit_price(&source, &asset, &((i + 1) as i128 * 1_000_000), &(1000 + i as u64 * 50));
+        client.submit_price(
+            &source,
+            &asset,
+            &((i + 1) as i128 * 1_000_000),
+            &(1000 + i as u64 * 50),
+        );
     }
 
     // Threshold is 0 (default) → compact_history is a no-op.
@@ -175,10 +190,10 @@ fn test_compact_history_removes_stable_entries() {
     // then a large jump, then another stable entry.
     let submissions: [(i128, u64); 5] = [
         (1_000_000, 1000),
-        (1_000_500, 1100),  // +0.05% from prev — within 1%
-        (1_001_000, 1200),  // +0.05% from prev — within 1%
-        (2_000_000, 1300),  // +100% from prev — outside threshold
-        (2_000_100, 1400),  // +0.005% from prev — within 1%
+        (1_000_500, 1100), // +0.05% from prev — within 1%
+        (1_001_000, 1200), // +0.05% from prev — within 1%
+        (2_000_000, 1300), // +100% from prev — outside threshold
+        (2_000_100, 1400), // +0.005% from prev — within 1%
     ];
 
     for (i, (price, ts)) in submissions.iter().enumerate() {
@@ -289,7 +304,12 @@ fn test_migrate_history_to_shards() {
             min_persistent_entry_ttl: 10,
             max_entry_ttl: 6_312_000,
         });
-        client.submit_price(&source, &asset, &((i + 1) as i128 * 100), &(1000 + i as u64 * 100));
+        client.submit_price(
+            &source,
+            &asset,
+            &((i + 1) as i128 * 100),
+            &(1000 + i as u64 * 100),
+        );
     }
 
     let migrated = client.migrate_history_to_shards(&asset);
@@ -330,7 +350,12 @@ fn test_get_bucket_entries_after_migration() {
             min_persistent_entry_ttl: 10,
             max_entry_ttl: 6_312_000,
         });
-        client.submit_price(&source, &asset, &((i + 1) as i128 * 100), &(1000 + i as u64 * 100));
+        client.submit_price(
+            &source,
+            &asset,
+            &((i + 1) as i128 * 100),
+            &(1000 + i as u64 * 100),
+        );
     }
 
     client.migrate_history_to_shards(&asset);
@@ -361,14 +386,23 @@ fn test_migrate_history_idempotent() {
             min_persistent_entry_ttl: 10,
             max_entry_ttl: 6_312_000,
         });
-        client.submit_price(&source, &asset, &((i + 1) as i128 * 500), &(1000 + i as u64 * 100));
+        client.submit_price(
+            &source,
+            &asset,
+            &((i + 1) as i128 * 500),
+            &(1000 + i as u64 * 100),
+        );
     }
 
     client.migrate_history_to_shards(&asset);
     client.migrate_history_to_shards(&asset); // second call — must not duplicate
 
     let entries = client.get_bucket_entries(&asset, &1u32);
-    assert_eq!(entries.len(), 2u32, "entries must not be duplicated after 2 migrations");
+    assert_eq!(
+        entries.len(),
+        2u32,
+        "entries must not be duplicated after 2 migrations"
+    );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -412,11 +446,19 @@ fn test_storage_budget_grows_with_entries() {
             min_persistent_entry_ttl: 10,
             max_entry_ttl: 6_312_000,
         });
-        client.submit_price(&source, &asset, &((i + 1) as i128 * 100_000), &(1000 + i as u64 * 100));
+        client.submit_price(
+            &source,
+            &asset,
+            &((i + 1) as i128 * 100_000),
+            &(1000 + i as u64 * 100),
+        );
     }
 
     let budget = client.get_storage_budget(&asset);
-    assert_eq!(budget.entry_count, n, "entry_count must match submitted count");
+    assert_eq!(
+        budget.entry_count, n,
+        "entry_count must match submitted count"
+    );
     assert!(budget.estimated_bytes > 0u32);
     assert!(budget.estimated_ttl_costs >= 0i128);
     assert!(budget.projected_monthly_cost >= budget.estimated_ttl_costs);
@@ -445,7 +487,12 @@ fn test_total_storage_budget_aggregates() {
             min_persistent_entry_ttl: 10,
             max_entry_ttl: 6_312_000,
         });
-        client.submit_price(&source, &asset1, &((i + 1) as i128 * 100), &(1000 + i as u64 * 100));
+        client.submit_price(
+            &source,
+            &asset1,
+            &((i + 1) as i128 * 100),
+            &(1000 + i as u64 * 100),
+        );
     }
     e.ledger().set(soroban_sdk::testutils::LedgerInfo {
         timestamp: 2000,
@@ -498,18 +545,25 @@ fn test_total_budget_equals_sum_of_individuals() {
             min_persistent_entry_ttl: 10,
             max_entry_ttl: 6_312_000,
         });
-        client.submit_price(&source, &asset1, &((i + 1) as i128 * 1000), &(1000 + i as u64 * 100));
-        client.submit_price(&source, &asset2, &((i + 1) as i128 * 500), &(1000 + i as u64 * 100));
+        client.submit_price(
+            &source,
+            &asset1,
+            &((i + 1) as i128 * 1000),
+            &(1000 + i as u64 * 100),
+        );
+        client.submit_price(
+            &source,
+            &asset2,
+            &((i + 1) as i128 * 500),
+            &(1000 + i as u64 * 100),
+        );
     }
 
     let b1 = client.get_storage_budget(&asset1);
     let b2 = client.get_storage_budget(&asset2);
     let total = client.get_total_storage_budget();
 
-    assert_eq!(
-        total.total_entry_count,
-        b1.entry_count + b2.entry_count
-    );
+    assert_eq!(total.total_entry_count, b1.entry_count + b2.entry_count);
     assert_eq!(
         total.total_estimated_bytes,
         b1.estimated_bytes + b2.estimated_bytes

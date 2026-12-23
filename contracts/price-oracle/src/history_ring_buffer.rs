@@ -9,8 +9,8 @@
 //! - Writes: O(1) fixed write footprint (1 entry write + 1 bounded meta update).
 //! - Reads: Direct O(1) lookup when ledger is within retained window `[head - len, head)`.
 
-use soroban_sdk::{contracttype, Address, Env};
 use crate::types::{DataKey, PriceHistoryEntry};
+use soroban_sdk::{contracttype, Address, Env};
 
 /// Metadata tracking the head and retained count of the circular buffer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -41,7 +41,11 @@ impl RingBufferHistory {
             .unwrap_or(RingBufferMeta {
                 head: 0,
                 count: 0,
-                capacity: if capacity > 0 { capacity } else { Self::DEFAULT_CAPACITY },
+                capacity: if capacity > 0 {
+                    capacity
+                } else {
+                    Self::DEFAULT_CAPACITY
+                },
             });
 
         let slot = meta.head % meta.capacity;
@@ -60,7 +64,10 @@ impl RingBufferHistory {
     /// Direct O(1) lookup for a price history entry at `ledger`.
     pub fn get_by_ledger(env: &Env, asset: &Address, ledger: u32) -> Option<PriceHistoryEntry> {
         let meta_key = DataKey::RingBufferMeta(asset.clone());
-        let meta = env.storage().temporary().get::<_, RingBufferMeta>(&meta_key)?;
+        let meta = env
+            .storage()
+            .temporary()
+            .get::<_, RingBufferMeta>(&meta_key)?;
 
         if meta.count == 0 {
             return None;

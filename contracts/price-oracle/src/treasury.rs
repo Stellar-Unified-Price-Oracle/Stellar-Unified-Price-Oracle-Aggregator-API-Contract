@@ -102,7 +102,9 @@ fn read_balance(env: &Env) -> i128 {
 }
 
 fn write_balance(env: &Env, value: i128) {
-    env.storage().persistent().set(&TreasuryKey::Balance, &value);
+    env.storage()
+        .persistent()
+        .set(&TreasuryKey::Balance, &value);
 }
 
 fn read_category_budget(env: &Env, category: BudgetCategory) -> i128 {

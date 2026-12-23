@@ -6,10 +6,10 @@
 
 #![cfg(test)]
 
-use soroban_sdk::{Vec, 
+use soroban_sdk::{
     contract, contractimpl,
     testutils::{Address as _, Ledger, LedgerInfo},
-    Address, Env, Symbol, Vec,
+    Address, Env, Symbol, Vec, Vec,
 };
 
 use crate::test_helpers::{

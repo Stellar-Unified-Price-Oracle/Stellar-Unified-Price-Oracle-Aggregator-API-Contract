@@ -139,19 +139,11 @@ pub fn get_source_analytics(env: &Env, source: Address, num_rounds: u32) -> Sour
 
     // Get submission count for this source
     let key = DataKey::SourceSubmissionCount(source.clone());
-    let submission_count: u32 = env
-        .storage()
-        .persistent()
-        .get(&key)
-        .unwrap_or(0);
+    let submission_count: u32 = env.storage().persistent().get(&key).unwrap_or(0);
 
     // Get accuracy sum for averaging
     let accuracy_key = DataKey::SourceAccuracySum(source.clone());
-    let accuracy_sum: i128 = env
-        .storage()
-        .persistent()
-        .get(&accuracy_key)
-        .unwrap_or(0);
+    let accuracy_sum: i128 = env.storage().persistent().get(&accuracy_key).unwrap_or(0);
 
     // Calculate average accuracy (0–100)
     let accuracy = if submission_count > 0 && num_rounds > 0 {
@@ -218,22 +210,12 @@ pub fn get_source_analytics(env: &Env, source: Address, num_rounds: u32) -> Sour
 pub fn record_submission_accuracy(env: &Env, source: &Address, accuracy_score: u32) {
     // Increment submission count
     let count_key = DataKey::SourceSubmissionCount(source.clone());
-    let count: u32 = env
-        .storage()
-        .persistent()
-        .get(&count_key)
-        .unwrap_or(0);
-    env.storage()
-        .persistent()
-        .set(&count_key, &(count + 1));
+    let count: u32 = env.storage().persistent().get(&count_key).unwrap_or(0);
+    env.storage().persistent().set(&count_key, &(count + 1));
 
     // Add to accuracy sum
     let sum_key = DataKey::SourceAccuracySum(source.clone());
-    let sum: i128 = env
-        .storage()
-        .persistent()
-        .get(&sum_key)
-        .unwrap_or(0);
+    let sum: i128 = env.storage().persistent().get(&sum_key).unwrap_or(0);
     env.storage()
         .persistent()
         .set(&sum_key, &(sum + accuracy_score as i128));
@@ -276,13 +258,10 @@ pub fn record_submission_outcome(
     accepted: bool,
 ) {
     let key = DataKey::SourceSubmissionOutcome(source.clone(), ledger);
-    env.storage().persistent().set(
-        &key,
-        &(schema_ok, timestamp_ok, accepted),
-    );
     env.storage()
         .persistent()
-        .extend_ttl(&key, 300000, 3600000);
+        .set(&key, &(schema_ok, timestamp_ok, accepted));
+    env.storage().persistent().extend_ttl(&key, 300000, 3600000);
 }
 
 /// Builds a per-source submission conformance scorecard over an explicit window

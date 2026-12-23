@@ -813,4 +813,8 @@ fn test_a_manipulation_on_one_round_breaks_the_confirming_run() {
     // Finalization must refuse: the run's medians disagree.
     let res = f.client.try_finalize_confirmation(&f.asset);
     assert!(
-        format!("{:?}", res).contains(&format!("#{}", EC::NoData as u32
+        format!("{:?}", res).contains(&format!("#{}", EC::NoData as u32)),
+        "a rogue middle round must break the confirming run: {:?}",
+        format!("{:?}", res)
+    );
+}

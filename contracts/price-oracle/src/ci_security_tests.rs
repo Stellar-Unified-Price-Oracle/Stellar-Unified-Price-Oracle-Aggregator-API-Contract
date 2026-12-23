@@ -68,8 +68,13 @@ fn synthesize_args(e: &Env, name: &str) -> Option<Vec<soroban_sdk::Val>> {
         "lastprice" | "get_aggregate_price" => {
             args.push_back(asset.to_val());
         }
-        "get_admin" | "get_admin_address" | "get_sources" | "get_all_assets"
-        | "get_min_sources_required" | "is_paused" | "get_storage_version" => {}
+        "get_admin"
+        | "get_admin_address"
+        | "get_sources"
+        | "get_all_assets"
+        | "get_min_sources_required"
+        | "is_paused"
+        | "get_storage_version" => {}
         _ => return None,
     }
     Some(args)
@@ -182,10 +187,7 @@ fn test_lastprice_is_read_only() {
     let _ = client.lastprice(&asset);
     let after = e.storage().temporary().len();
 
-    assert_eq!(
-        before, after,
-        "lastprice must not write temporary storage"
-    );
+    assert_eq!(before, after, "lastprice must not write temporary storage");
 }
 
 /// Issue #1040: `check_registered_asset` must be read-only even when only the
@@ -452,7 +454,10 @@ fn test_identity_separation() {
 
     // Both submissions should be recorded
     let price = client.get_aggregate_price(&asset);
-    assert!(price.is_some(), "Both identities should submit successfully");
+    assert!(
+        price.is_some(),
+        "Both identities should submit successfully"
+    );
 }
 
 /// Test that admin operations cannot be forged or replayed

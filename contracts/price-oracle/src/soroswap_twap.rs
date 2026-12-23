@@ -86,11 +86,7 @@ fn write_config(env: &Env, asset_a: &Address, asset_b: &Address, cfg: &SoroswapT
         .extend_ttl(&key, LEDGER_THRESHOLD, LEDGER_BUMP);
 }
 
-fn read_snapshot(
-    env: &Env,
-    asset_a: &Address,
-    asset_b: &Address,
-) -> Option<SoroswapTwapSnapshot> {
+fn read_snapshot(env: &Env, asset_a: &Address, asset_b: &Address) -> Option<SoroswapTwapSnapshot> {
     let key = DataKey::SoroswapTwapSnapshot(asset_a.clone(), asset_b.clone());
     let result: Option<SoroswapTwapSnapshot> = env.storage().persistent().get(&key);
     if result.is_some() {
@@ -101,12 +97,7 @@ fn read_snapshot(
     result
 }
 
-fn write_snapshot(
-    env: &Env,
-    asset_a: &Address,
-    asset_b: &Address,
-    snap: &SoroswapTwapSnapshot,
-) {
+fn write_snapshot(env: &Env, asset_a: &Address, asset_b: &Address, snap: &SoroswapTwapSnapshot) {
     let key = DataKey::SoroswapTwapSnapshot(asset_a.clone(), asset_b.clone());
     env.storage().persistent().set(&key, snap);
     env.storage()
@@ -208,13 +199,7 @@ fn derive_twap(
 ///
 /// * [`ErrorCode::NotAuthorized`]        — caller is not admin.
 /// * [`ErrorCode::InvalidConfiguration`] — `min_liquidity` ≤ 0.
-pub fn register(
-    env: &Env,
-    asset_a: Address,
-    asset_b: Address,
-    pool: Address,
-    min_liquidity: i128,
-) {
+pub fn register(env: &Env, asset_a: Address, asset_b: Address, pool: Address, min_liquidity: i128) {
     let admin = get_admin(env);
     admin.require_auth();
 
@@ -353,13 +338,7 @@ pub fn get_price(env: &Env, asset_a: Address, asset_b: Address) -> Option<i128> 
 /// * [`ErrorCode::NotAuthorized`]        — `source` is not registered.
 /// * [`ErrorCode::InvalidConfiguration`] — adapter not registered, disabled, or pool is thin.
 /// * [`ErrorCode::InvalidPrice`]         — no prior snapshot or TWAP is zero.
-pub fn submit(
-    env: &Env,
-    source: Address,
-    asset: Address,
-    asset_a: Address,
-    asset_b: Address,
-) {
+pub fn submit(env: &Env, source: Address, asset: Address, asset_a: Address, asset_b: Address) {
     source.require_auth();
     crate::storage::check_source(env, &source);
 

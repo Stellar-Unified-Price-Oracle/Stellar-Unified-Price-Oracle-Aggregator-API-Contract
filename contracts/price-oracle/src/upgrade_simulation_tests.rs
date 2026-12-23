@@ -156,10 +156,13 @@ fn test_upgrade_requires_timelock_delay() {
 
     // Queueing an upgrade must not apply it immediately.
     client.propose_upgrade(&admin, &hash, &100u32);
-    assert_eq!(client.get_pending_upgrade(), Some(UpgradeProposal {
-        wasm_hash: hash.clone(),
-        executable_at: 1100,
-    }));
+    assert_eq!(
+        client.get_pending_upgrade(),
+        Some(UpgradeProposal {
+            wasm_hash: hash.clone(),
+            executable_at: 1100,
+        })
+    );
 
     // Executing before the delay has elapsed is rejected.
     ledger_default(&e, 2, 1050);
