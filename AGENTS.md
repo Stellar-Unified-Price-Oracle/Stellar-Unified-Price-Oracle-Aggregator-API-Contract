@@ -10,39 +10,40 @@ A Soroban (Stellar smart contract) **price oracle aggregator** that collects pri
 - **SDK:** soroban-sdk v26
 - **Testing:** `#[cfg(test)]` with `soroban-sdk/testutils`
 - **Entrypoint:** `contracts/price-oracle/src/lib.rs`
+- **Initialisation:** `__constructor` (Protocol 22+) — deploy and init are atomic; there is no post-deploy `initialize` call
 
 ## Repository Structure
 
-```
-.
-├── .github/workflows/ci.yml    # CI: contract build, fmt, clippy, tests
-├── .husky/pre-push              # Pre-push hook: fmt + clippy + nextest fast tier
-├── AGENTS.md                    # This file
-├── Cargo.toml                   # Workspace root
-├── Cargo.lock
-├── Makefile                     # build / test / lint / fmt / check / clean
-├── package.json                 # npm scripts + husky devDep
-├── package-lock.json
-├── rust-toolchain.toml          # Rust channel + wasm32v1-none target
-├── contracts/
-│   └── price-oracle/
-│       ├── .cargo/config.toml   # WASM link flags
-│       ├── Cargo.toml
-│       └── src/
-│           ├── lib.rs           # Contract struct + all 27 endpoints
-│           ├── types.rs         # DataKey, ErrorCode, all structs
-│           ├── storage.rs       # Storage helpers + median computation
-│           ├── admin.rs         # Admin management functions
-│           ├── assets.rs        # Asset registration and management
-│           ├── errors.rs        # Error types and handling
-│           ├── events.rs        # 13 event types + 2 emit helpers
-│           ├── history.rs       # Price history management
-│           ├── prices.rs        # Price submission and aggregation
-│           ├── sources.rs       # Oracle source management
-│           ├── test.rs          # 71 unit tests
-│           ├── test_helpers.rs  # Shared test utilities
-│           └── prop_tests.rs    # 5 property-based tests
-```
+The workspace is a Cargo workspace rooted at `Cargo.toml`. Rather than a
+hand-maintained file tree (which goes stale quickly), here is a high-level map
+of the top-level crates and directories:
+
+- `contracts/price-oracle/` — the production aggregator contract: entrypoints
+  (`src/lib.rs`), storage keys and types (`src/types.rs`), storage/median
+  helpers (`src/storage.rs`), and one module per domain operation (`admin.rs`,
+  `assets.rs`, `sources.rs`, `prices.rs`, `history.rs`, `events.rs`,
+  `errors.rs`), plus unit, property, and model-based tests.
+- `contracts/minimal-oracle/` — the stripped-down reference contract used for
+  onboarding and conformance checks.
+- `crates/sep40-guard/` — shared SEP-40 conformance/guard crate used by the
+  contracts and tooling.
+- `examples/rust-consumer/` — example consumer contract demonstrating how to
+  read prices from the oracle.
+- `fuzz/` — `cargo-fuzz` targets for the aggregation and decoding paths.
+- `scripts/` — build, gate, interface-generation and doc-freshness scripts
+  (`scripts/devx/`).
+- `docs/` — design notes, ADRs (`docs/adr/`), runbooks, security reviews,
+  error registry (`docs/errors/`), migrations, monitoring config.
+- `config/` — security allowlists, baselines, governance policy registry,
+  audit findings.
+- `.github/`, `.husky/`, `Makefile` — workflows, issue/PR templates,
+  pre-commit/pre-push hooks, and the `make` targets that wrap the gates.
+- Root files: `Cargo.toml` / `Cargo.lock`, `rust-toolchain.toml`,
+  `package.json` / `package-lock.json`, `AGENTS.md`, `README.md`,
+  `CONTRIBUTING.md`, `LICENSE`.
+
+For an up-to-date listing of files, run the repository-structure generator
+referenced in `scripts/devx/` (or `git ls-files`); do not hand-edit a tree here.
 
 ### Domains
 
@@ -99,7 +100,7 @@ Before marking any task complete, run the full verification suite:
 # 1. Build the contract
 cargo build -p price-oracle --target wasm32v1-none --release
 
-# 2. Run all tests
+# 2. Run all tests (includes the constructor / no-init-after-deploy test)
 cargo test -p price-oracle --lib
 
 # 3. Check for lint/style issues
@@ -110,6 +111,10 @@ cargo fmt --manifest-path contracts/price-oracle/Cargo.toml -- --check
 make attack-gate   # #511 attack-regression corpus
 make fuzz-gate     # #514 corpus size + replay
 make kani-gate     # #512 bounded proofs (needs the Kani verifier)
+
+# 5. Run the docs/script reference checks
+./scripts/check-script-references.sh   # #1056 every referenced scripts/... path exists
+lychee --offline --no-progress docs/ README.md CONTRIBUTING.md AGENTS.md   # #1054 relative links
 ```
 
 All tests must pass with zero compiler warnings and zero clippy warnings.
@@ -137,3 +142,42 @@ the corpus.
 - Storage uses `env.storage().persistent()` and `env.storage().temporary()`
 - Admin functions require `admin.require_auth()`
 - Source submit functions require `source.require_auth()`
+- Contract state is set up in `__constructor`, never by a separate `initialize`
+  call — see "Deploying the contract" below
+
+## Deploying the Contract
+
+The contract is initialised atomically at deploy time via `__constructor`
+(Protocol 22+). There is no public `initialize` endpoint to call afterwards, so
+an attacker cannot front-run initialisation between deploy and setup.
+
+Operators **must** pass the constructor arguments when deploying; the contract
+is unusable (no admin, no sources) until it is deployed with them:
+
+```bash
+# Build the WASM first
+cargo build -p price-oracle --target wasm32v1-none --release
+
+# Deploy + initialise in one atomic transaction.
+# The constructor takes the admin address (and any other init arguments
+# declared on `PriceOracle::__constructor` in contracts/price-oracle/src/lib.rs).
+stellar contract deploy \
+  --wasm target/wasm32v1-none/release/price_oracle.wasm \
+  --source <deployer-identity> \
+  --network <network> \
+  -- \
+  --admin <admin-address>
+```
+
+Notes for operators:
+
+- Do **not** deploy the WASM and then call an `initialize` function — that flow
+  no longer exists and would leave the contract uninitialised.
+- The deployer identity only pays fees and uploads the WASM; the admin address
+  passed to the constructor is the one that gains admin rights (and must
+  authorise admin actions later).
+- If you are migrating a contract deployed before the constructor change, follow
+  the migration notes in `docs/` rather than calling the constructor on an
+  existing instance (constructors only run at deploy time).
+- Verify the deployment by reading back the admin (e.g. via the contract's
+  admin getter) and confirming it matches the address you passed.

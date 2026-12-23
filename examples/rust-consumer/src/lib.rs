@@ -36,7 +36,7 @@ impl OracleConsumerContract {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use soroban_sdk::{contract, contractimpl, testutils::Address as _};
+    use soroban_sdk::{contract, contractimpl, testutils::Address as _, Symbol};
 
     // Minimal mock SEP-40 oracle contract for testing
     #[contract]

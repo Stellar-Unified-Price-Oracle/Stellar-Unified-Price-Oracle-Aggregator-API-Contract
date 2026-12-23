@@ -117,6 +117,10 @@ jobs:
         with:
           toolchain: 1.91.0
           targets: wasm32v1-none
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: rust-stable
       - name: Test Rust consumer quickstart
         run: cargo test --locked --manifest-path examples/rust-consumer/Cargo.toml
 

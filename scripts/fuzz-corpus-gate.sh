@@ -34,7 +34,7 @@ cd "$(dirname "$0")/.."
 status=0
 
 # Every target that must have a committed, minimized corpus.
-TARGETS=(fuzz_aggregation fuzz_quickselect fuzz_aggregation_invariants fuzz_storage_layer)
+TARGETS=(fuzz_aggregation fuzz_quickselect fuzz_aggregation_invariants fuzz_storage_layer fuzz_submit_sequences)
 
 echo "== #514 corpus gate =="
 

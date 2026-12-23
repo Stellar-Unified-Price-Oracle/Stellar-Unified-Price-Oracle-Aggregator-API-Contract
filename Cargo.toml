@@ -5,13 +5,21 @@ members = [
     "contracts/minimal-oracle",
     "crates/sep40-guard",
     "examples/rust-consumer",
+    "sdk/rust",
     "fuzz",
 ]
 # Exclude the fuzz crate from the default build and test targets.
 # It requires nightly + cargo-fuzz and must be invoked explicitly with
 # `cargo fuzz run <target>` from the workspace root.
-default-members = ["contracts/oracle-governance", "contracts/price-oracle", "contracts/minimal-oracle", "crates/sep40-guard", "examples/rust-consumer"]
+default-members = ["contracts/price-oracle", "contracts/minimal-oracle", "crates/sep40-guard", "examples/rust-consumer", "sdk/rust"]
 resolver = "2"
+
+# Shared dependency versions. Every crate in the workspace must inherit these
+# via `{ workspace = true }` so the SDK version is defined in exactly one place.
+[workspace.dependencies]
+soroban-sdk = "=26.0.1"
+proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
+ed25519-dalek = { version = "=2.2.0", features = ["rand_core"] }
 
 # Soroban protocol / SDK compatibility matrix (see docs/COMPATIBILITY.md).
 # Each declared supported combination pins the soroban-sdk version that the
@@ -22,16 +30,16 @@ resolver = "2"
 # `protocol` is the Soroban protocol version; `sdk` is the soroban-sdk crate
 # version the suite is built and tested against.
 targets = [
-  { name = "local", protocol = 22, sdk = "22.0.0" },
-  { name = "testnet", protocol = 22, sdk = "22.0.0" },
-  { name = "futurenet", protocol = 22, sdk = "22.0.0" },
-  { name = "mainnet", protocol = 22, sdk = "22.0.0" },
+  { name = "local", protocol = 26, sdk = "26.0.1" },
+  { name = "testnet", protocol = 26, sdk = "26.0.1" },
+  { name = "futurenet", protocol = 26, sdk = "26.0.1" },
+  { name = "mainnet", protocol = 26, sdk = "26.0.1" },
 ]
 # Explicitly supported protocol/SDK combinations. Any target whose
 # (protocol, sdk) pair is not listed here is considered unverified and must
 # not be released.
 supported = [
-  { protocol = 22, sdk = "22.0.0" },
+  { protocol = 26, sdk = "26.0.1" },
 ]
 
 [profile.release]

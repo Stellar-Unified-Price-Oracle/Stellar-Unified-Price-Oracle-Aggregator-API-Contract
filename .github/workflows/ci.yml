@@ -48,6 +48,11 @@ jobs:
           path: target/wasm32v1-none/release/price_oracle.wasm
           if-no-files-found: error
           retention-days: 7
+      # #989: publish the release WASM size, its delta versus main, and the
+      # number of exported functions to the PR summary.
+      - name: Publish WASM size summary
+        if: always()
+        run: ./scripts/wasm-size-summary.sh
 
   contract:
     needs: malware-scan
@@ -66,6 +71,8 @@ jobs:
           components: rustfmt, clippy
       - name: Cache dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: No orphan modules (#959)
+        run: python3 scripts/devx/check_orphan_modules.py --check
       - name: Check formatting
         run: make check
       - name: Build
@@ -212,6 +219,8 @@ jobs:
           stellar --version
       - name: Generate ABI
         run: ./scripts/generate-abi.sh
+      - name: Golden SEP-40 interface snapshot (#975)
+        run: make abi-snapshot
       - name: Check SDK bindings drift (#871)
         run: python3 -m sdk.codegen.generate --check
       - name: Upload generated ABI

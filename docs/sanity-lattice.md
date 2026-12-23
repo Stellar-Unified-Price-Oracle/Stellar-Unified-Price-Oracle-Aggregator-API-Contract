@@ -90,6 +90,6 @@ non-zero denominator, and a triangle must name three distinct registered assets
 
 | Code | Name | Meaning |
 |---|---|---|
-| 186 | `InvalidSanityRelation` | A self-relation, a degenerate triangle, a duplicate pair, or an unregistered peer |
-| 187 | `InvalidSanityTolerance` | Tolerance is `0` or above `10000` |
-| 190 | `InvalidSanityRatio` | Peg ratio has a non-positive numerator or a zero denominator |
+| 201 | `InvalidSanityRelation` | A self-relation, a degenerate triangle, a duplicate pair, or an unregistered peer |
+| 202 | `InvalidSanityTolerance` | Tolerance is `0` or above `10000` |
+| 205 | `InvalidSanityRatio` | Peg ratio has a non-positive numerator or a zero denominator |

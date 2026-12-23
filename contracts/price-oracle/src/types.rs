@@ -157,6 +157,9 @@ pub enum DataKey {
     PriceOverride(Address),
     /// Per-asset resolution override in seconds. When set, overrides the contract-wide resolution.
     AssetResolution(Address),
+    /// Per-asset consumer metadata: heartbeat (`max_age`, seconds) and
+    /// deviation threshold (`deviation_bps`) (#1003).
+    AssetFeedMetadata(Address),
     /// Number of optimistic price proposals created so far.
     OptimisticProposalCount,
     /// An optimistic price proposal keyed by proposal id.
@@ -433,6 +436,10 @@ pub enum DataKey {
     DexPool(Address, Address),
     /// Soroswap pool configuration for an asset pair.
     SoroswapPool(Address, Address),
+    /// Soroswap TWAP adapter configuration for an asset pair.
+    SoroswapTwapConfig(Address, Address),
+    /// Latest Soroswap TWAP reserve snapshot for an asset pair.
+    SoroswapTwapSnapshot(Address, Address),
     /// Aquarius AMM adapter pool for an asset (#859).
     AquariusPool(Address),
     /// Phoenix AMM adapter pool for an asset (#859).
@@ -1103,6 +1110,8 @@ pub enum DataKey {
     AssetFreshnessSlo(Address),
     /// Consecutive healthy source submissions observed since a breaker trip (u32).
     BreakerSourceRecovery(Address),
+    /// Admin-configured emergency fallback price with mandatory expiry (#1013).
+    EmergencyFallback(Address),
 }
 
 /// A price submission from a single oracle source for a specific asset.
@@ -1469,6 +1478,40 @@ pub struct PriceData {
     pub timestamp: u64,
     /// Ledger sequence number when this data was last updated.
     pub last_updated: u32,
+}
+
+/// Admin-configured emergency fallback price with a mandatory expiry (#1013).
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct EmergencyFallbackPrice {
+    /// Asset contract address this fallback applies to.
+    pub asset: Address,
+    /// Fallback price value scaled by `10^decimals`.
+    pub price: i128,
+    /// Unix timestamp (seconds) when the fallback was set.
+    pub set_at: u64,
+    /// Mandatory Unix timestamp (seconds) after which this fallback expires.
+    pub expires_at: u64,
+    /// Admin address that configured the fallback.
+    pub set_by: Address,
+    /// Human-readable reason for activating the fallback.
+    pub reason: String,
+}
+
+/// Extended price data that explicitly flags emergency fallback prices (#1013).
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct PriceDataEx {
+    /// Price value scaled by `10^decimals`.
+    pub price: i128,
+    /// Unix timestamp (seconds) of the observation (or fallback activation).
+    pub timestamp: u64,
+    /// Ledger sequence number when this data was last updated.
+    pub last_updated: u32,
+    /// `true` when the returned price came from an emergency admin fallback.
+    pub is_fallback: bool,
+    /// Expiry timestamp (seconds) when `is_fallback` is `true`; `None` otherwise.
+    pub fallback_expires_at: Option<u64>,
 }
 
 /// Discriminant for operations that require timelock protection before execution.
@@ -2844,6 +2887,27 @@ pub struct SoroswapPool {
     pub reserve_b: i128,
     pub fee_bps: u32,
     pub enabled: bool,
+}
+
+/// Soroswap TWAP adapter configuration for a pair.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct SoroswapTwapConfig {
+    pub pool: Address,
+    pub asset_a: Address,
+    pub asset_b: Address,
+    pub min_liquidity: i128,
+    pub enabled: bool,
+}
+
+/// Last reserve snapshot used to calculate a Soroswap TWAP.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct SoroswapTwapSnapshot {
+    pub price_cumulative: i128,
+    pub timestamp: u64,
+    pub reserve_a: i128,
+    pub reserve_b: i128,
 }
 
 // =============================================================================

@@ -13,7 +13,7 @@ crate-type = ["rlib"]
 doctest = false
 
 [dependencies]
-soroban-sdk = { version = "=26.0.1" }
+soroban-sdk = { workspace = true }
 
 [dev-dependencies]
-soroban-sdk = { version = "=26.0.1", features = ["testutils"] }
+soroban-sdk = { workspace = true, features = ["testutils"] }

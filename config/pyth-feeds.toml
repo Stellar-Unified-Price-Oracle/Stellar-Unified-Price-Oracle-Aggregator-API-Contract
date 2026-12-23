@@ -1,0 +1,14 @@
+# Pyth Hermes feed mappings for the Pyth off-chain relayer.
+# Register the corresponding entries on-chain with pyth_register_feed.
+
+[defaults]
+hermes_url = "https://hermes.pyth.network"
+oracle_decimals = 7
+max_confidence_bps = 200
+
+# Example entry; replace feed_id and asset for a testnet deployment.
+# [[feeds]]
+# asset = "C..."
+# feed_id = "32-byte hex feed identifier"
+# oracle_decimals = 7
+# max_confidence_bps = 200

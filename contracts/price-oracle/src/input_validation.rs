@@ -61,10 +61,72 @@
 //! `input_validation_tests.rs` enumerates every string/`Bytes` parameter in
 //! `lib.rs` and fails if a parameter is missing from [`STRING_PARAMS`] or
 //! [`BYTES_PARAMS`], so a new endpoint cannot skip this module unnoticed.
+//!
+//! ## Numeric configuration bounds (#1042)
+//!
+//! `initialize` (and every setter that can change the same field) accepts
+//! unbounded `u32` configuration values. Three of them are bounded here:
+//!
+//! * `decimals` — capped at [`MAX_DECIMALS`] (18). Price maths scales by
+//!   `10^decimals`; a value such as `40` overflows the fixed-width integer
+//!   arithmetic used throughout the contract, turning a configuration mistake
+//!   into a panic on every price read.
+//! * `min_sources_required` — must be in `1..=MAX_SOURCES`. A value of `0`
+//!   would let an aggregate with zero contributing sources through, defeating
+//!   the quorum guarantee; a value above the source ceiling can never be met.
+//! * `max_history_length` — capped at [`MAX_HISTORY_LENGTH`]. History entries
+//!   are persisted per submission, so an arbitrarily large window is unbounded
+//!   storage growth.
+//!
+//! All three are checked by [`validate_init_bounds`], which panics with a
+//! typed [`ErrorCode`] so callers can distinguish each violation.
 
 use soroban_sdk::{panic_with_error, Bytes, Env, String};
 
 use crate::types::ErrorCode;
+
+// ────────────────────────────────────────────────────────────────────────────
+// Numeric configuration bounds (#1042)
+// ────────────────────────────────────────────────────────────────────────────
+
+/// Maximum supported `decimals` value. `10^decimals` must fit the contract's
+/// fixed-width price arithmetic; 18 is the largest power of ten that does.
+pub const MAX_DECIMALS: u32 = 18;
+
+/// Maximum number of price sources that may be registered. Also the upper
+/// bound for `min_sources_required`.
+pub const MAX_SOURCES: u32 = 128;
+
+/// Maximum number of history entries retained per asset. Bounds the storage
+/// growth a single configuration can cause.
+pub const MAX_HISTORY_LENGTH: u32 = 1024;
+
+/// Validates the numeric configuration bounds accepted by `initialize` and by
+/// every setter that can change the same field.
+///
+/// * `decimals` must be `<= MAX_DECIMALS` — otherwise `10^decimals` overflows.
+/// * `min_sources_required` must be in `1..=MAX_SOURCES` — `0` would allow a
+///   zero-source aggregate, and more than `MAX_SOURCES` can never be met.
+/// * `max_history_length` must be `<= MAX_HISTORY_LENGTH` — otherwise history
+///   storage grows without bound.
+///
+/// Panics with a typed [`ErrorCode`] on the first violation found.
+pub fn validate_init_bounds(
+    env: &Env,
+    decimals: u32,
+    min_sources_required: u32,
+    max_history_length: u32,
+) {
+    if decimals > MAX_DECIMALS {
+        panic_with_error!(env, ErrorCode::InvalidDecimals);
+    }
+    if min_sources_required == 0 || min_sources_required > MAX_SOURCES {
+        panic_with_error!(env, ErrorCode::InvalidMinSources);
+    }
+    if max_history_length > MAX_HISTORY_LENGTH {
+        panic_with_error!(env, ErrorCode::InvalidHistoryLength);
+    }
+}
 
 // ────────────────────────────────────────────────────────────────────────────
 // The audit tables
@@ -275,6 +337,26 @@ pub const LIST_PARAMS: &[(&str, &str, u32)] = &[
 /// Maximum number of dependency ids in a `Vec<String>` operation list.
 pub const MAX_DEPENDENCY_COUNT: u32 = 32;
 
+/// Maximum accepted value for the `trim_percent` configuration parameter.
+///
+/// `trim_percent` is the **total** share of observations trimmed, split evenly
+/// across both tails: `trim_percent = 20` discards the lowest 10% and the
+/// highest 10% before averaging. A value above 50 would trim more than half of
+/// the sample (and, at 100, the whole sample), so it is rejected at the config
+/// setter rather than silently degrading to the median.
+pub const MAX_TRIM_PERCENT: u32 = 50;
+
+/// Validates a configured `trim_percent` value.
+///
+/// Rejects anything above [`MAX_TRIM_PERCENT`] with
+/// [`ErrorCode::InvalidParameter`] so an out-of-range configuration can never
+/// be stored. `0` is valid and means "no trimming".
+pub fn validate_trim_percent(env: &Env, trim_percent: u32) {
+    if trim_percent > MAX_TRIM_PERCENT {
+        panic_with_error!(env, ErrorCode::InvalidParameter);
+    }
+}
+
 /// Returns the element cap registered for a list parameter, or `None`.
 pub fn list_cap_for(endpoint: &str, parameter: &str) -> Option<u32> {
     LIST_PARAMS
@@ -354,4 +436,32 @@ pub fn validate_string_vec(
     for i in 0..values.len() {
         validate_string(env, endpoint, parameter, &values.get_unchecked(i));
     }
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Resolution alignment (#1046)
+// ────────────────────────────────────────────────────────────────────────────
+
+/// Normalises `timestamp` down to the nearest multiple of `resolution`.
+///
+/// SEP-40 consumers query `price(asset, timestamp)` at resolution boundaries,
+/// so a source timestamp that is not a multiple of the configured resolution
+/// would create a history entry that `price()` can never return exactly.
+/// Submissions are therefore **normalised** (rounded down) rather than
+/// rejected: the observation is still recorded, at the boundary that precedes
+/// it, and every stored history/aggregate timestamp is a multiple of the
+/// resolution.
+///
+/// A `resolution` of zero is treated as "no alignment" and returns `timestamp`
+/// unchanged; callers validate the resolution separately.
+pub fn align_timestamp(timestamp: u64, resolution: u64) -> u64 {
+    if resolution == 0 {
+        return timestamp;
+    }
+    timestamp - (timestamp % resolution)
+}
+
+/// True when `timestamp` already sits on a `resolution` boundary.
+pub fn is_aligned(timestamp: u64, resolution: u64) -> bool {
+    resolution == 0 || timestamp % resolution == 0
 }

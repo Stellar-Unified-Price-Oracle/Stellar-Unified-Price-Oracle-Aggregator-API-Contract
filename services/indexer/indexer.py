@@ -31,7 +31,8 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
-from typing import Iterable, Optional
+import time
+from typing import Callable, Iterable, Optional
 
 from services.common.events import EventSource, _iter_raw
 from services.observability import configure_telemetry, start_span
@@ -73,7 +74,56 @@ CREATE TABLE IF NOT EXISTS rejected (ledger INTEGER NOT NULL, event_index INTEGE
     code TEXT NOT NULL, detail TEXT NOT NULL, PRIMARY KEY (ledger, event_index, code));
 CREATE TABLE IF NOT EXISTS reorgs (ledger INTEGER NOT NULL, old_hash TEXT, new_hash TEXT,
     replaced_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS reflector_samples (
+    asset TEXT NOT NULL, timestamp INTEGER NOT NULL,
+    oracle_price TEXT NOT NULL, reflector_price TEXT NOT NULL,
+    deviation_bps REAL NOT NULL, PRIMARY KEY (asset, timestamp));
+CREATE TABLE IF NOT EXISTS reflector_reports (
+    week_start INTEGER PRIMARY KEY, generated_at TEXT NOT NULL, payload TEXT NOT NULL);
 """
+
+#: One week in seconds; the reporting window for Reflector deviation reports.
+WEEK_SECONDS = 7 * 24 * 60 * 60
+#: One hour in seconds; the cadence of the comparison job.
+HOUR_SECONDS = 60 * 60
+#: Assets compared against Reflector on testnet by default.
+DEFAULT_REFLECTOR_ASSETS = ("XLM", "BTC", "ETH", "USDC")
+#: SEP-40 decimals used by Reflector feeds when the adapter cannot be imported.
+DEFAULT_REFLECTOR_DECIMALS = 14
+#: SEP-40 decimals used by this oracle's contract when not overridden.
+DEFAULT_ORACLE_DECIMALS = 7
+#: Deviation above which a sample is flagged in the weekly report.
+DEVIATION_ALERT_BPS = 100.0
+
+
+def deviation_bps(oracle_price: int, reflector_price: int) -> float:
+    """Absolute deviation of `oracle_price` from `reflector_price`, in basis points."""
+    if reflector_price == 0:
+        return 0.0 if oracle_price == 0 else float("inf")
+    return abs(oracle_price - reflector_price) / abs(reflector_price) * 10_000.0
+
+
+def _load_reflector_adapter():
+    """Best-effort import of the SEP-40 read/rescale helpers.
+
+    ``scripts/reflector_adapter.py`` is a standalone script, so it is only
+    importable when the repository root is on ``sys.path``. When it is not
+    available the caller falls back to the local rescale helper below.
+    """
+    try:
+        from scripts import reflector_adapter  # type: ignore
+    except Exception:  # pragma: no cover - depends on checkout layout
+        return None
+    return reflector_adapter
+
+
+def _rescale(price: int, from_decimals: int, to_decimals: int) -> int:
+    """Rescale a fixed-point price between decimal precisions (truncating)."""
+    if from_decimals == to_decimals:
+        return price
+    if from_decimals > to_decimals:
+        return price // (10 ** (from_decimals - to_decimals))
+    return price * (10 ** (to_decimals - from_decimals))
 
 
 class GapError(RuntimeError):
@@ -417,10 +467,241 @@ class Indexer:
                 errors.append(f"{asset}: indexed {indexed} != on-chain {onchain}")
         return errors
 
+    # -- Reflector comparison (#1021) -----------------------------------
+    def record_reflector_sample(
+        self,
+        asset: str,
+        timestamp: int,
+        oracle_price: int,
+        reflector_price: int,
+        deviation: Optional[float] = None,
+    ) -> dict:
+        """Stores one hourly comparison sample.
+
+        Idempotent: a sample for the same ``(asset, timestamp)`` replaces the
+        previous one, so re-running the job for the same hour is a no-op.
+        """
+        dev = deviation_bps(oracle_price, reflector_price) if deviation is None else deviation
+        self.db.execute(
+            "INSERT OR REPLACE INTO reflector_samples "
+            "(asset, timestamp, oracle_price, reflector_price, deviation_bps) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (str(asset), int(timestamp), str(int(oracle_price)), str(int(reflector_price)), float(dev)),
+        )
+        self.db.commit()
+        return {
+            "asset": str(asset),
+            "timestamp": int(timestamp),
+            "oracle_price": int(oracle_price),
+            "reflector_price": int(reflector_price),
+            "deviation_bps": float(dev),
+        }
+
+    def reflector_samples(self, since: Optional[int] = None, until: Optional[int] = None) -> list[dict]:
+        """Samples ordered by asset and time, optionally bounded by timestamp."""
+        clauses, params = [], []
+        if since is not None:
+            clauses.append("timestamp >= ?")
+            params.append(int(since))
+        if until is not None:
+            clauses.append("timestamp <= ?")
+            params.append(int(until))
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = self.db.execute(
+            f"SELECT asset, timestamp, oracle_price, reflector_price, deviation_bps "
+            f"FROM reflector_samples {where} ORDER BY asset, timestamp",
+            params,
+        ).fetchall()
+        return [
+            {
+                "asset": r[0],
+                "timestamp": r[1],
+                "oracle_price": int(r[2]),
+                "reflector_price": int(r[3]),
+                "deviation_bps": float(r[4]),
+            }
+            for r in rows
+        ]
+
+    def build_weekly_reflector_report(
+        self, week_start: Optional[int] = None, now: Optional[int] = None
+    ) -> dict:
+        """Aggregates the trailing week of samples into a report and stores it.
+
+        ``week_start`` defaults to the start of the trailing seven-day window
+        ending at ``now`` (or the latest sample). The report is keyed by
+        ``week_start`` so regenerating the same week overwrites it in place.
+        """
+        now_ts = int(now if now is not None else time.time())
+        if week_start is None:
+            latest = self.db.execute("SELECT MAX(timestamp) FROM reflector_samples").fetchone()[0]
+            anchor = int(latest) if latest is not None else now_ts
+            week_start = anchor - WEEK_SECONDS
+        week_start = int(week_start)
+        week_end = week_start + WEEK_SECONDS
+        samples = self.reflector_samples(since=week_start, until=week_end)
+
+        by_asset: dict[str, list[dict]] = {}
+        for s in samples:
+            by_asset.setdefault(s["asset"], []).append(s)
+
+        assets_report = []
+        for asset in sorted(by_asset):
+            rows = by_asset[asset]
+            devs = [r["deviation_bps"] for r in rows]
+            finite = [d for d in devs if d != float("inf")]
+            assets_report.append(
+                {
+                    "asset": asset,
+                    "samples": len(rows),
+                    "mean_deviation_bps": (sum(finite) / len(finite)) if finite else None,
+                    "max_deviation_bps": max(devs) if devs else None,
+                    "min_deviation_bps": min(devs) if devs else None,
+                    "alerts": sum(1 for d in devs if d > DEVIATION_ALERT_BPS),
+                    "latest_oracle_price": rows[-1]["oracle_price"],
+                    "latest_reflector_price": rows[-1]["reflector_price"],
+                    "latest_deviation_bps": rows[-1]["deviation_bps"],
+                }
+            )
+
+        payload = {
+            "week_start": week_start,
+            "week_end": week_end,
+            "generated_at": now_ts,
+            "sample_count": len(samples),
+            "assets": assets_report,
+            "alert_threshold_bps": DEVIATION_ALERT_BPS,
+        }
+        self.db.execute(
+            "INSERT OR REPLACE INTO reflector_reports (week_start, generated_at, payload) "
+            "VALUES (?, ?, ?)",
+            (week_start, str(now_ts), json.dumps(payload, sort_keys=True)),
+        )
+        self.db.commit()
+        return payload
+
+    def latest_reflector_report(self) -> Optional[dict]:
+        """The most recently generated weekly Reflector deviation report."""
+        row = self.db.execute(
+            "SELECT payload FROM reflector_reports ORDER BY week_start DESC LIMIT 1"
+        ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def reflector_reports(self) -> list[dict]:
+        """All stored weekly reports, oldest first."""
+        rows = self.db.execute(
+            "SELECT payload FROM reflector_reports ORDER BY week_start"
+        ).fetchall()
+        return [json.loads(r[0]) for r in rows]
+
+    def run_reflector_comparison(
+        self,
+        oracle_prices: Callable[[str], Optional[int]],
+        reflector_prices: Callable[[str], Optional[int]],
+        assets: Iterable[str] = DEFAULT_REFLECTOR_ASSETS,
+        now: Optional[int] = None,
+        publish_report: bool = False,
+    ) -> dict:
+        """Runs one hourly comparison pass and optionally refreshes the report.
+
+        ``oracle_prices(asset)`` and ``reflector_prices(asset)`` return a price
+        already rescaled to a common precision, or ``None`` when unavailable.
+        Assets missing from either feed are skipped rather than recorded as
+        zero, so a transient feed outage cannot poison the deviation stats.
+        Safe to run hourly: samples are keyed by ``(asset, timestamp)``.
+        """
+        ts = int(now if now is not None else time.time())
+        recorded = []
+        skipped = []
+        for asset in assets:
+            oracle_price = oracle_prices(asset)
+            reflector_price = reflector_prices(asset)
+            if oracle_price is None or reflector_price is None:
+                skipped.append(asset)
+                continue
+            recorded.append(
+                self.record_reflector_sample(asset, ts, oracle_price, reflector_price)
+            )
+        result: dict = {"timestamp": ts, "recorded": recorded, "skipped": skipped}
+        if publish_report:
+            result["report"] = self.build_weekly_reflector_report(now=ts)
+        return result
+
+=======
+
+def _fetch_sep40_prices(
+    contract_id: str, assets: Iterable[str], rpc_url: str, decimals: int
+) -> dict[str, int]:
+    """Reads SEP-40 ``lastprice`` for each asset and rescales to `decimals`.
+
+    Uses ``scripts/reflector_adapter.py`` when importable, otherwise returns an
+    empty mapping so the caller can report the feed as unavailable instead of
+    writing bogus zero prices.
+    """
+    adapter = _load_reflector_adapter()
+    if adapter is None:
+        return {}
+    reader = getattr(adapter, "read_last_prices", None) or getattr(adapter, "fetch_last_prices", None)
+    if reader is None:
+        return {}
+    try:
+        raw = reader(contract_id, list(assets), rpc_url)
+    except Exception:
+        return {}
+    out: dict[str, int] = {}
+    for asset, entry in (raw or {}).items():
+        if entry is None:
+            continue
+        price = entry.get("price") if isinstance(entry, dict) else entry
+        entry_decimals = (
+            entry.get("decimals", DEFAULT_REFLECTOR_DECIMALS) if isinstance(entry, dict) else DEFAULT_REFLECTOR_DECIMALS
+        )
+        if price is None:
+            continue
+        out[str(asset)] = _rescale(int(price), int(entry_decimals), decimals)
+    return out
+
+
+def run_reflector_comparison(
+    db_path: str = "oracle-index.db",
+    oracle_contract_id: Optional[str] = None,
+    reflector_contract_id: Optional[str] = None,
+    rpc_url: str = "",
+    assets: Iterable[str] = DEFAULT_REFLECTOR_ASSETS,
+    oracle_decimals: int = DEFAULT_ORACLE_DECIMALS,
+    reflector_decimals: int = DEFAULT_REFLECTOR_DECIMALS,
+    now: Optional[int] = None,
+    publish_report: bool = False,
+) -> dict:
+    """Entry point for the hourly Reflector comparison job (#1021).
+
+    Fetches testnet prices from this oracle and from Reflector, records one
+    sample per asset, and (when ``publish_report`` is set) refreshes the weekly
+    deviation report. Idempotent for a given hour.
+    """
+    idx = Indexer(db_path)
+    oracle_prices = (
+        _fetch_sep40_prices(oracle_contract_id, assets, rpc_url, oracle_decimals)
+        if oracle_contract_id
+        else {}
+    )
+    reflector_prices = (
+        _fetch_sep40_prices(reflector_contract_id, assets, rpc_url, oracle_decimals)
+        if reflector_contract_id
+        else {}
+    )
+    return idx.run_reflector_comparison(
+        oracle_prices=lambda a: oracle_prices.get(a),
+        reflector_prices=lambda a: reflector_prices.get(a),
+        assets=assets,
+        now=now,
+        publish_report=publish_report,
+    )
+
 
 def main(argv: Optional[Iterable[str]] = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("events", help="JSONL event export")
+    p.add_argument("events", nargs="?", help="JSONL event export")
     p.add_argument("--db", default="oracle-index.db")
     p.add_argument("--allow-gaps", action="store_true")
     p.add_argument(
@@ -428,11 +709,39 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
         default=None,
         help="pin the oracle contract id (default: the id of the first accepted event)",
     )
+    p.add_argument(
+        "--reflector-compare",
+        action="store_true",
+        help="run the hourly Reflector comparison job instead of ingesting events",
+    )
+    p.add_argument("--reflector-contract-id", default=None)
+    p.add_argument("--rpc-url", default="")
+    p.add_argument("--assets", default=",".join(DEFAULT_REFLECTOR_ASSETS))
+    p.add_argument("--publish-report", action="store_true")
     args = p.parse_args(argv)
-    policy = TrustPolicy(expected_contract_id=args.contract_id)
-    idx = Indexer(args.db, policy=policy)
     provider = configure_telemetry("oracle-indexer")
     try:
+        if args.reflector_compare:
+            assets = [a.strip() for a in args.assets.split(",") if a.strip()]
+            result = run_reflector_comparison(
+                db_path=args.db,
+                oracle_contract_id=args.contract_id,
+                reflector_contract_id=args.reflector_contract_id,
+                rpc_url=args.rpc_url,
+                assets=assets,
+                publish_report=args.publish_report,
+            )
+            print(
+                f"reflector comparison: recorded={len(result['recorded'])} "
+                f"skipped={len(result['skipped'])}"
+            )
+            if "report" in result:
+                print(f"report week_start={result['report']['week_start']}")
+            return 0
+        if not args.events:
+            p.error("events is required unless --reflector-compare is given")
+        policy = TrustPolicy(expected_contract_id=args.contract_id)
+        idx = Indexer(args.db, policy=policy)
         try:
             n = idx.ingest(args.events, allow_gaps=args.allow_gaps)
         except EventAuthenticityError as error:
