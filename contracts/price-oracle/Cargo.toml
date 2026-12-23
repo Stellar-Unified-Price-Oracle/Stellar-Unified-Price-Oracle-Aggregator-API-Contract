@@ -28,6 +28,7 @@ fixtures = []
 # `include_bytes!`. Off by default so a clean checkout can run `cargo test`
 # without a prior `make build`; enable after building the artifact.
 wasm-artifact-tests = []
+wasm-conformance = []
 
 [dependencies]
 soroban-sdk = { version = "=26.0.1" }

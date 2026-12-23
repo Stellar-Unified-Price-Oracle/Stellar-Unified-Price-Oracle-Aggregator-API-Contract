@@ -79,6 +79,25 @@ jobs:
       - name: Run tests
         run: make test
 
+  rust-packages:
+    name: Rust package tests (${{ matrix.package }})
+    needs: malware-scan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [oracle-governance, sep40-guard]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@0e58746831d1ffcee8fcebf0aebabfaf3d5a88be # 1.91.0
+        with:
+          toolchain: 1.91.0
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Test package
+        run: cargo test --locked --all-targets -p ${{ matrix.package }}
+
   # #608: Soroban protocol / SDK compatibility matrix. The contract suite runs
   # once per declared (target, protocol, SDK) combination. The combinations
   # are declared in [workspace.metadata.compatibility] in the root Cargo.toml;

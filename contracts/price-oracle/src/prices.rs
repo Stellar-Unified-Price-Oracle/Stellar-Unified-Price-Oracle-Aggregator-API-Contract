@@ -1367,11 +1367,8 @@ pub fn submit_price(
         panic_with_error!(env, ErrorCode::InvalidPrice);
     }
 
-    let ledger_time = env.ledger().timestamp();
     validate_price_submission(env, &asset, &source, price, timestamp, get_decimals(env));
-    let timestamp = match crate::prices::validate_submission_timestamp(env, timestamp) {
-        ts => ts,
-    };
+    let timestamp = crate::prices::validate_submission_timestamp(env, timestamp);
 
     // A delayed (out-of-order) submission must never silently replace a newer
     // price from the same source: reject it loudly instead.
@@ -1989,7 +1986,7 @@ pub fn lastprice(env: &Env, asset: Asset) -> Option<PriceData> {
         .storage()
         .instance()
         .get(&DataKey::CfgResolution)
-        .unwrap_or(crate::types::DEFAULT_RESOLUTION);
+        .unwrap_or(crate::admin::DEFAULT_RESOLUTION);
     if resolution > 0 {
         let ledger_time = env.ledger().timestamp();
         if result.timestamp.saturating_add(resolution as u64) < ledger_time {

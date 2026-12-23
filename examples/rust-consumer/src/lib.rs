@@ -4,8 +4,8 @@
 //! A 5-minute copy-paste example showing how a Soroban smart contract
 //! consumes prices from the Stellar Unified Price Oracle via SEP-40.
 
-use soroban_sdk::{contract, contractimpl, Address, Env};
 use sep40_guard::{Asset, PriceData, Sep40Client};
+use soroban_sdk::{contract, contractimpl, Address, Env};
 
 #[contract]
 pub struct OracleConsumerContract;
@@ -21,7 +21,11 @@ impl OracleConsumerContract {
     }
 
     /// Read price and normalize against decimal precision.
-    pub fn read_price_and_decimals(env: Env, oracle: Address, asset: Address) -> (Option<PriceData>, u32) {
+    pub fn read_price_and_decimals(
+        env: Env,
+        oracle: Address,
+        asset: Address,
+    ) -> (Option<PriceData>, u32) {
         let client = Sep40Client::new(&env, &oracle);
         let decimals = client.decimals();
         let sep40_asset = Asset::Stellar(asset);
@@ -32,11 +36,7 @@ impl OracleConsumerContract {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use soroban_sdk::{
-        contract, contractimpl,
-        testutils::Address as _,
-        Symbol,
-    };
+    use soroban_sdk::{contract, contractimpl, testutils::Address as _};
 
     // Minimal mock SEP-40 oracle contract for testing
     #[contract]

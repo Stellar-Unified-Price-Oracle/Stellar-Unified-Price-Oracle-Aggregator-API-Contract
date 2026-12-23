@@ -157,7 +157,10 @@ fn read_fresh(
     now: u64,
     max_age: u64,
 ) -> Option<PriceData> {
-    let data = Sep40Client::new(env, oracle).try_lastprice(asset).ok()??;
+    let data = Sep40Client::new(env, oracle)
+        .try_lastprice(asset)
+        .ok()?
+        .ok()??;
     if data.price <= 0 {
         return None;
     }
@@ -175,8 +178,42 @@ pub fn within_deviation(reference: i128, candidate: i128, max_deviation_bps: u32
         return false;
     }
     let diff = reference.abs_diff(candidate);
-    let limit = reference
-        .saturating_mul(max_deviation_bps as i128)
-        .saturating_div(10_000);
+    let Ok(reference) = u128::try_from(reference) else {
+        return false;
+    };
+    let bps = u128::from(max_deviation_bps);
+    let Some(whole_limit) = (reference / 10_000).checked_mul(bps) else {
+        return true;
+    };
+    let fractional_limit = (reference % 10_000) * bps / 10_000;
+    let limit = whole_limit.saturating_add(fractional_limit);
     diff <= limit
+}
+
+#[cfg(test)]
+mod tests {
+    use super::within_deviation;
+
+    #[test]
+    fn deviation_checks_use_basis_points_of_reference() {
+        assert!(within_deviation(10_000, 10_100, 100));
+        assert!(!within_deviation(10_000, 10_101, 100));
+        assert!(within_deviation(10_000, 10_000, 0));
+        assert!(!within_deviation(10_000, 10_001, 0));
+    }
+
+    #[test]
+    fn deviation_checks_handle_extreme_positive_prices() {
+        assert!(within_deviation(i128::MAX, 1, u32::MAX));
+        assert!(!within_deviation(i128::MAX, 1, 0));
+        assert!(!within_deviation(1, i128::MAX, 0));
+    }
+
+    #[test]
+    fn deviation_checks_reject_non_positive_prices() {
+        assert!(!within_deviation(0, 1, 100));
+        assert!(!within_deviation(1, 0, 100));
+        assert!(!within_deviation(-1, 1, 100));
+        assert!(!within_deviation(1, -1, 100));
+    }
 }

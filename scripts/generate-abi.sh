@@ -19,7 +19,7 @@ OUT_PATH="$ROOT_DIR/docs/abi.json"
 
 if [[ ! -f "$WASM_PATH" ]]; then
     echo "Building contract wasm..."
-    cargo build -p price-oracle --target wasm32v1-none --release --manifest-path "$ROOT_DIR/Cargo.toml"
+    cargo build --locked -p price-oracle --target wasm32v1-none --release --manifest-path "$ROOT_DIR/Cargo.toml"
 fi
 
 echo "Extracting ABI from $WASM_PATH ..."

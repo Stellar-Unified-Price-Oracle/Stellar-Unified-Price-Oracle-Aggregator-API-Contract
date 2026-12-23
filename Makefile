@@ -39,7 +39,7 @@
 # SEP-40 conformance (#515), event-schema golden snapshots (#518) and the
 # N-2..N upgrade matrix (#517) also have their own targets. All of them are
 # plain `cargo test` filters over the contract's test binary.
-.PHONY: all build test lint fmt check clean watch gas-gate load-test \
+.PHONY: all build test test-workspace lint fmt check clean watch gas-gate load-test \
         mutation-gate mutation-per-module hermetic sast secret-scan \
         check-pins reproducible-build security rpc-gate indexer-trust \
         tx-review-gate redaction-gate trust-boundary source-count-bench \
@@ -54,43 +54,43 @@ build:
 
 # Format source code
 fmt:
-	cargo fmt --manifest-path contracts/price-oracle/Cargo.toml
+	cargo fmt --all
 
 # Check formatting without modifying files
 check:
-	cargo fmt --manifest-path contracts/price-oracle/Cargo.toml -- --check
+	cargo fmt --all -- --check
 
 # Watch for changes and re-run cargo check + tests
 # Requires: cargo install cargo-watch
 watch:
-	cargo watch -x "check -p price-oracle" -x "test -p price-oracle --lib" -x "clippy -p price-oracle -- -D warnings"
+	cargo watch -x "check --locked -p price-oracle" -x "test --locked -p price-oracle --lib" -x "clippy --locked -p price-oracle -- -D warnings"
 
 # SEP-40 conformance suite (#515): every normative requirement of the published
 # spec, with the deviations and ambiguities recorded in docs/sep40-conformance.md.
 sep40-conformance:
-	cargo test -p price-oracle --lib sep40_conformance -- --nocapture
+	cargo test --locked -p price-oracle --lib sep40_conformance -- --nocapture
 
 # Determinism and interleaving suite (#516): permutations of the bounded
 # operation set, mid-ledger reads, re-entrant callbacks.
 # See docs/interleaving-determinism.md.
 interleaving:
-	cargo test -p price-oracle --lib interleaving -- --nocapture
+	cargo test --locked -p price-oracle --lib interleaving -- --nocapture
 
 # N-2..N upgrade/downgrade round-trip matrix (#517).
 # See docs/version-matrix.md.
 version-matrix:
-	cargo test -p price-oracle --lib version_matrix -- --nocapture
+	cargo test --locked -p price-oracle --lib version_matrix -- --nocapture
 
 # Golden event-schema snapshots (#518). Check only: fails on any unversioned
 # change to an event's topics, payload, field order or field types.
 event-snapshots:
-	cargo test -p price-oracle --lib event_schema -- --nocapture
+	cargo test --locked -p price-oracle --lib event_schema -- --nocapture
 
 # Deliberate regeneration of the golden event-schema snapshots. CI never runs
 # this: a snapshot is only ever regenerated as a reviewed step, and the diff is
 # part of the pull request.
 event-snapshots-regen:
-	UPDATE_EVENT_SCHEMA_SNAPSHOT=1 cargo test -p price-oracle --lib event_schema -- --nocapture
+	UPDATE_EVENT_SCHEMA_SNAPSHOT=1 cargo test --locked -p price-oracle --lib event_schema -- --nocapture
 	@echo "Review the regenerated contracts/price-oracle/testdata/event_schema.golden before committing."
 
 # All four verification suites in one go.
@@ -105,7 +105,11 @@ ops-check:
 	python3 -m pytest services/runbook services/incident_review services/backup services/capacity -q
 
 test:
-	cargo test -p price-oracle --lib
+	cargo test --locked -p price-oracle --lib
+
+# Test all default workspace members (the fuzzing crate is intentionally excluded).
+test-workspace:
+	cargo test --locked --all-targets
 
 # #825 — tiered nextest runs. `fast` is the pre-push / push tier, `security`
 # runs on PRs, `slow` runs nightly. See docs/nextest-tiers.md.
@@ -120,27 +124,27 @@ test-slow:
 
 # Adversarial gas-budget regression gates (docs/gas-budget.md)
 gas-gate:
-	cargo test -p price-oracle --lib gas_budget_tests -- --nocapture
+	cargo test --locked -p price-oracle --lib gas_budget_tests -- --nocapture
 
 # Adversarial load test v2 (docs/gas-usage.md)
 load-test:
-	cargo test -p price-oracle --lib load_v2 -- --nocapture --test-threads=1
+	cargo test --locked -p price-oracle --lib load_v2 -- --nocapture --test-threads=1
 
 # Worst-case configured source-count benchmark (docs/source-count-benchmark.md)
 source-count-bench:
-	cargo test -p price-oracle --lib source_count_bench -- --nocapture --test-threads=1
+	cargo test --locked -p price-oracle --lib source_count_bench -- --nocapture --test-threads=1
 
 # Per-endpoint compute and storage budget gate (docs/endpoint-budgets.md)
 endpoint-budgets:
-	cargo test -p price-oracle --lib endpoint_budget -- --nocapture
+	cargo test --locked -p price-oracle --lib endpoint_budget -- --nocapture
 
 # Worst-case history retention benchmark (docs/history-retention-benchmark.md)
 retention-bench:
-	cargo test -p price-oracle --lib retention_bench -- --nocapture --test-threads=1
+	cargo test --locked -p price-oracle --lib retention_bench -- --nocapture --test-threads=1
 
 # Ledger burst submission capacity test (docs/ledger-burst-capacity.md)
 burst-capacity:
-	cargo test -p price-oracle --lib burst_capacity -- --nocapture --test-threads=1
+	cargo test --locked -p price-oracle --lib burst_capacity -- --nocapture --test-threads=1
 
 # Verify the mutation gate's own logic (scoring, thresholds, waivers).
 # Needs only bash + jq, so it runs in seconds and needs no cargo-mutants.
@@ -238,7 +242,7 @@ dr-drill:
 
 # Run clippy linter
 lint:
-	cargo clippy -p price-oracle -- -D warnings
+	cargo clippy --locked -p price-oracle -- -D warnings
 
 SHELL := /bin/bash
 
