@@ -16,7 +16,7 @@
 //! Registration is admin-gated, so an attacker cannot point the adapter at a
 //! pool they control (same defence as `dex.rs`).
 
-use soroban_sdk::{contractclient, panic_with_error, Address, Env, Symbol};
+use soroban_sdk::{contractclient, contracttype, panic_with_error, Address, Env, Symbol};
 
 use crate::types::{DataKey, ErrorCode};
 
@@ -52,6 +52,7 @@ impl AmmKind {
 
 /// Admin-registered adapter pool: the pool contract plus the asset ordering.
 #[derive(Clone)]
+#[contracttype]
 pub struct AmmAdapterConfig {
     pub pool: Address,
     /// `true` when the oracle asset is the pool's first reserve.

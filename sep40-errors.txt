@@ -1,0 +1,87 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /workspaces/Stellar-Unified-Price-Oracle-Aggregator-API-Contract/fuzz/Cargo.toml
+workspace: /workspaces/Stellar-Unified-Price-Oracle-Aggregator-API-Contract/Cargo.toml
+   Compiling sep40-guard v0.1.0 (/workspaces/Stellar-Unified-Price-Oracle-Aggregator-API-Contract/crates/sep40-guard)
+error[E0277]: the `?` operator can only be used on `Option`s, not `Result`s, in a function that returns `Option`
+   --> crates/sep40-guard/src/lib.rs:160:72
+    |
+153 | / fn read_fresh(
+154 | |     env: &Env,
+155 | |     oracle: &Address,
+156 | |     asset: &Asset,
+157 | |     now: u64,
+158 | |     max_age: u64,
+159 | | ) -> Option<PriceData> {
+    | |______________________- this function returns an `Option`
+160 |       let data = Sep40Client::new(env, oracle).try_lastprice(asset).ok()??;
+    |                                                                          ^ use `.ok()?` if you want to discard the `core::result::Result<Infallible, soroban_sdk::ConversionError>` error information
+
+error[E0609]: no field `price` on type `core::option::Option<PriceData>`
+   --> crates/sep40-guard/src/lib.rs:161:13
+    |
+161 |     if data.price <= 0 {
+    |             ^^^^^ unknown field
+    |
+help: one of the expressions' fields has a field of the same name
+    |
+161 |     if data.unwrap().price <= 0 {
+    |             +++++++++
+
+error[E0609]: no field `timestamp` on type `core::option::Option<PriceData>`
+   --> crates/sep40-guard/src/lib.rs:164:32
+    |
+164 |     if now.saturating_sub(data.timestamp) > max_age {
+    |                                ^^^^^^^^^ unknown field
+    |
+help: one of the expressions' fields has a field of the same name
+    |
+164 |     if now.saturating_sub(data.unwrap().timestamp) > max_age {
+    |                                +++++++++
+
+error[E0308]: mismatched types
+   --> crates/sep40-guard/src/lib.rs:167:10
+    |
+167 |     Some(data)
+    |     ---- ^^^^ expected `PriceData`, found `Option<PriceData>`
+    |     |
+    |     arguments to this enum variant are incorrect
+    |
+    = note: expected struct `PriceData`
+                 found enum `core::option::Option<PriceData>`
+help: the type constructed contains `core::option::Option<PriceData>` due to the type of the argument passed
+   --> crates/sep40-guard/src/lib.rs:167:5
+    |
+167 |     Some(data)
+    |     ^^^^^----^
+    |          |
+    |          this argument influences the type of `Some`
+note: tuple variant defined here
+   --> /usr/local/rustup/toolchains/1.91.0-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/option.rs:602:5
+    |
+602 |     Some(#[stable(feature = "rust1", since = "1.0.0")] T),
+    |     ^^^^
+help: use the `?` operator to extract the `core::option::Option<PriceData>` value, propagating an `Option::None` value to the caller
+    |
+167 |     Some(data?)
+    |              +
+
+error[E0308]: mismatched types
+   --> crates/sep40-guard/src/lib.rs:181:13
+    |
+181 |     diff <= limit
+    |             ^^^^^ expected `u128`, found `i128`
+
+error[E0277]: can't compare `u128` with `i128`
+   --> crates/sep40-guard/src/lib.rs:181:10
+    |
+181 |     diff <= limit
+    |          ^^ no implementation for `u128 < i128` and `u128 > i128`
+    |
+    = help: the trait `PartialOrd<i128>` is not implemented for `u128`
+    = help: the following other types implement trait `PartialOrd<Rhs>`:
+              `u128` implements `PartialOrd<ethnum::uint::U256>`
+              `u128` implements `PartialOrd`
+
+Some errors have detailed explanations: E0277, E0308, E0609.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `sep40-guard` (lib test) due to 6 previous errors

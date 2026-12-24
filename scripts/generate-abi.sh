@@ -29,7 +29,7 @@ fi
 
 if [[ ! -f "$WASM_PATH" ]]; then
     echo "Building contract wasm..."
-    cargo build -p price-oracle --target wasm32v1-none --release --manifest-path "$ROOT_DIR/Cargo.toml"
+    cargo build --locked -p price-oracle --target wasm32v1-none --release --manifest-path "$ROOT_DIR/Cargo.toml"
 fi
 
 if [[ "$CHECK" == "1" ]]; then

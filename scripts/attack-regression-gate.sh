@@ -40,7 +40,7 @@ echo "Running ${pins} attack-regression pins (budget ${BUDGET}s)…"
 
 start=$(date +%s)
 set +e
-timeout "${BUDGET}" cargo test -p price-oracle --lib "${FILTER}" -- --nocapture
+timeout "${BUDGET}" cargo test --locked -p price-oracle --lib "${FILTER}" -- --nocapture
 status=$?
 set -e
 elapsed=$(( $(date +%s) - start ))

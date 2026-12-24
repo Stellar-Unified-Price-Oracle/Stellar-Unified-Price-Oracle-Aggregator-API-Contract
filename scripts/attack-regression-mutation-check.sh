@@ -67,7 +67,7 @@ PY
 
 # The corpus test filter that each mutation must break.
 run_corpus() {
-  cargo test -p price-oracle --lib "${FILTER}" 2>&1 | tail -40
+  cargo test --locked -p price-oracle --lib "${FILTER}" 2>&1 | tail -40
 }
 
 # expect_caught <name> — the corpus must FAIL right now.

@@ -15,8 +15,6 @@
 //!
 //! See `docs/incremental-aggregate.md`.
 
-#![allow(dead_code)]
-
 use soroban_sdk::{Env, Vec};
 
 use crate::storage::sort_prices;

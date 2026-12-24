@@ -90,9 +90,12 @@ fuzz_target!(|data: &[u8]| {
         let core_v = median_core(&prices);
         let sdk_v = compute_median(&sdk_prices);
         assert_eq!(
-            core_v, sdk_v,
+            core_v,
+            sdk_v,
             "MEDIAN DIVERGENCE: core={}, sdk={}, prices={:?}",
-            core_v, sdk_v, &prices[..prices.len().min(8)]
+            core_v,
+            sdk_v,
+            &prices[..prices.len().min(8)]
         );
     }
 

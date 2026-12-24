@@ -1419,11 +1419,8 @@ pub fn submit_price(
         panic_with_error!(env, ErrorCode::InvalidPrice);
     }
 
-    let ledger_time = env.ledger().timestamp();
     validate_price_submission(env, &asset, &source, price, timestamp, get_decimals(env));
-    let timestamp = match crate::prices::validate_submission_timestamp(env, timestamp) {
-        ts => ts,
-    };
+    let timestamp = crate::prices::validate_submission_timestamp(env, timestamp);
 
     // A delayed (out-of-order) submission must never silently replace a newer
     // price from the same source: reject it loudly instead.

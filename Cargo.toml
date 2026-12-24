@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "contracts/oracle-governance",
     "contracts/price-oracle",
     "contracts/minimal-oracle",
     "crates/sep40-guard",
