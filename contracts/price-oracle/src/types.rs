@@ -160,6 +160,8 @@ pub enum DataKey {
     /// Per-asset consumer metadata: heartbeat (`max_age`, seconds) and
     /// deviation threshold (`deviation_bps`) (#1003).
     AssetFeedMetadata(Address),
+    /// Explicit aggregation method override for an asset (u32).
+    AssetAggregationMethod(Address),
     /// Number of optimistic price proposals created so far.
     OptimisticProposalCount,
     /// An optimistic price proposal keyed by proposal id.
@@ -199,6 +201,9 @@ pub enum DataKey {
     ReputationDecayFactor,
     /// Reputation score for a source (i128, 0–100).
     SourceReputation(Address),
+    /// Explicit aggregation weight for a source (u32). When absent, reputation
+    /// and deposited stake are used as the fallback weight.
+    SourceWeight(Address),
     /// Cooldown in ledgers between mark_source_for_removal and finalize_source_removal.
     RemovalCooldown,
     /// Maximum price deviation key used in admin.rs (mirrors CfgMaxDeviation for set path).
@@ -1401,6 +1406,8 @@ pub enum AggregationMethod {
     Mean = 1,
     /// Arithmetic mean after removing the top and bottom 10 % of values.
     TrimmedMean = 2,
+    /// Median weighted by per-source stake/reputation and capped by influence.
+    WeightedMedian = 4,
     /// Volume-weighted average price using submitted positive volumes.
     VWAP = 3,
 }
