@@ -4,10 +4,7 @@
 
 #![cfg(test)]
 
-use soroban_sdk::{
-    testutils::Address as _,
-    Address, Env,
-};
+use soroban_sdk::{testutils::Address as _, Address, Env};
 
 use crate::history_ring_buffer::{RingBufferHistory, RingBufferMeta};
 use crate::types::PriceHistoryEntry;
@@ -58,7 +55,22 @@ fn test_ring_buffer_wraparound_overwrites_oldest() {
     assert!(RingBufferHistory::get_by_ledger(&e, &asset, 1).is_none());
 
     // Ledgers 2, 3, 4 are present
-    assert_eq!(RingBufferHistory::get_by_ledger(&e, &asset, 2).unwrap().price, 1_002);
-    assert_eq!(RingBufferHistory::get_by_ledger(&e, &asset, 3).unwrap().price, 1_003);
-    assert_eq!(RingBufferHistory::get_by_ledger(&e, &asset, 4).unwrap().price, 1_004);
+    assert_eq!(
+        RingBufferHistory::get_by_ledger(&e, &asset, 2)
+            .unwrap()
+            .price,
+        1_002
+    );
+    assert_eq!(
+        RingBufferHistory::get_by_ledger(&e, &asset, 3)
+            .unwrap()
+            .price,
+        1_003
+    );
+    assert_eq!(
+        RingBufferHistory::get_by_ledger(&e, &asset, 4)
+            .unwrap()
+            .price,
+        1_004
+    );
 }

@@ -185,9 +185,15 @@ fn accepts_authorized_spend_within_budget() {
     let outcome = treasury.try_spend(&env, request(&env, 400, true));
 
     assert_eq!(outcome, SpendOutcome::Accepted);
-    assert_eq!(treasury.spent_for(BudgetCategory::Operations.as_symbol()), 400);
+    assert_eq!(
+        treasury.spent_for(BudgetCategory::Operations.as_symbol()),
+        400
+    );
     assert_eq!(treasury.records.len(), 1);
-    assert_eq!(treasury.records.get(0).unwrap().outcome, SpendOutcome::Accepted);
+    assert_eq!(
+        treasury.records.get(0).unwrap().outcome,
+        SpendOutcome::Accepted
+    );
 }
 
 #[test]
@@ -198,7 +204,10 @@ fn accepts_spend_exactly_at_budget_boundary() {
     let outcome = treasury.try_spend(&env, request(&env, 500, true));
 
     assert_eq!(outcome, SpendOutcome::Accepted);
-    assert_eq!(treasury.spent_for(BudgetCategory::Operations.as_symbol()), 500);
+    assert_eq!(
+        treasury.spent_for(BudgetCategory::Operations.as_symbol()),
+        500
+    );
 }
 
 #[test]
@@ -209,7 +218,10 @@ fn rejects_over_budget_expense_and_retains_record() {
     let outcome = treasury.try_spend(&env, request(&env, 501, true));
 
     assert_eq!(outcome, SpendOutcome::RejectedOverBudget);
-    assert_eq!(treasury.spent_for(BudgetCategory::Operations.as_symbol()), 0);
+    assert_eq!(
+        treasury.spent_for(BudgetCategory::Operations.as_symbol()),
+        0
+    );
     assert_eq!(treasury.records.len(), 1);
     let record = treasury.records.get(0).unwrap();
     assert_eq!(record.outcome, SpendOutcome::RejectedOverBudget);
@@ -225,9 +237,15 @@ fn rejects_unapproved_expense_and_retains_record() {
     let outcome = treasury.try_spend(&env, request(&env, 100, false));
 
     assert_eq!(outcome, SpendOutcome::RejectedUnapproved);
-    assert_eq!(treasury.spent_for(BudgetCategory::Operations.as_symbol()), 0);
+    assert_eq!(
+        treasury.spent_for(BudgetCategory::Operations.as_symbol()),
+        0
+    );
     assert_eq!(treasury.records.len(), 1);
-    assert_eq!(treasury.records.get(0).unwrap().outcome, SpendOutcome::RejectedUnapproved);
+    assert_eq!(
+        treasury.records.get(0).unwrap().outcome,
+        SpendOutcome::RejectedUnapproved
+    );
 }
 
 #[test]
@@ -265,7 +283,10 @@ fn rejects_zero_and_negative_amounts() {
         treasury.try_spend(&env, request(&env, -50, true)),
         SpendOutcome::RejectedInvalidAmount
     );
-    assert_eq!(treasury.spent_for(BudgetCategory::Operations.as_symbol()), 0);
+    assert_eq!(
+        treasury.spent_for(BudgetCategory::Operations.as_symbol()),
+        0
+    );
     assert_eq!(treasury.records.len(), 2);
 }
 
@@ -283,10 +304,19 @@ fn recovery_after_rejection_allows_valid_spend() {
         SpendOutcome::Accepted
     );
 
-    assert_eq!(treasury.spent_for(BudgetCategory::Operations.as_symbol()), 250);
+    assert_eq!(
+        treasury.spent_for(BudgetCategory::Operations.as_symbol()),
+        250
+    );
     assert_eq!(treasury.records.len(), 2);
-    assert_eq!(treasury.records.get(0).unwrap().outcome, SpendOutcome::RejectedOverBudget);
-    assert_eq!(treasury.records.get(1).unwrap().outcome, SpendOutcome::Accepted);
+    assert_eq!(
+        treasury.records.get(0).unwrap().outcome,
+        SpendOutcome::RejectedOverBudget
+    );
+    assert_eq!(
+        treasury.records.get(1).unwrap().outcome,
+        SpendOutcome::Accepted
+    );
 }
 
 #[test]
@@ -298,9 +328,18 @@ fn budgets_are_tracked_per_category() {
     let mut security_spend = request(&env, 900, true);
     security_spend.category = BudgetCategory::Security;
 
-    assert_eq!(treasury.try_spend(&env, security_spend), SpendOutcome::Accepted);
-    assert_eq!(treasury.spent_for(BudgetCategory::Operations.as_symbol()), 0);
-    assert_eq!(treasury.spent_for(BudgetCategory::Security.as_symbol()), 900);
+    assert_eq!(
+        treasury.try_spend(&env, security_spend),
+        SpendOutcome::Accepted
+    );
+    assert_eq!(
+        treasury.spent_for(BudgetCategory::Operations.as_symbol()),
+        0
+    );
+    assert_eq!(
+        treasury.spent_for(BudgetCategory::Security.as_symbol()),
+        900
+    );
 }
 
 #[test]

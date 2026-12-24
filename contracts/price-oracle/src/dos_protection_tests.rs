@@ -58,7 +58,10 @@ fn test_price_history_rejects_huge_ranges() {
     let history = client.price_history(&asset, &Some(0u32), &Some(u32::MAX));
 
     // History query should not return unbounded results
-    assert!(history.len() <= 1000, "History query should respect internal limits");
+    assert!(
+        history.len() <= 1000,
+        "History query should respect internal limits"
+    );
 }
 
 /// Issue #354: Test that history queries with negative/zero limits are rejected.
@@ -101,9 +104,27 @@ fn test_price_history_pagination_prevents_unbounded_iteration() {
     if let (Some(src1), Some(src2), Some(src3)) = sources {
         // Submit multiple times to create history
         for i in 0..5 {
-            submit_test_price_n(&client, &src1, &asset, 100_000_000 + i, 1_000_000 + i as u64);
-            submit_test_price_n(&client, &src2, &asset, 100_000_000 + i, 1_000_000 + i as u64);
-            submit_test_price_n(&client, &src3, &asset, 100_000_000 + i, 1_000_000 + i as u64);
+            submit_test_price_n(
+                &client,
+                &src1,
+                &asset,
+                100_000_000 + i,
+                1_000_000 + i as u64,
+            );
+            submit_test_price_n(
+                &client,
+                &src2,
+                &asset,
+                100_000_000 + i,
+                1_000_000 + i as u64,
+            );
+            submit_test_price_n(
+                &client,
+                &src3,
+                &asset,
+                100_000_000 + i,
+                1_000_000 + i as u64,
+            );
         }
     }
 
@@ -192,7 +213,13 @@ fn test_price_history_overlapping_ranges() {
 
     // Submit multiple price points
     for i in 0..3 {
-        submit_test_price_n(&client, &source, &asset, 100_000_000 + i, 1_000_000 + i as u64);
+        submit_test_price_n(
+            &client,
+            &source,
+            &asset,
+            100_000_000 + i,
+            1_000_000 + i as u64,
+        );
     }
 
     // Query with overlapping range — should return consistent results
@@ -219,7 +246,10 @@ fn test_query_nonexistent_asset_safe() {
     assert!(price.is_none(), "Nonexistent asset should return None");
 
     let history = client.price_history(&nonexistent_asset, &None, &None);
-    assert!(history.is_empty(), "Nonexistent asset history should be empty");
+    assert!(
+        history.is_empty(),
+        "Nonexistent asset history should be empty"
+    );
 }
 
 /// Issue #354: Regression test for concurrent query exhaustion.
@@ -248,5 +278,8 @@ fn test_concurrent_queries_bounded() {
     // Both assets should still be queryable
     let p1 = client.get_aggregate_price(&asset1);
     let p2 = client.get_aggregate_price(&asset2);
-    assert!(p1.is_some() || p2.is_some(), "At least one query should succeed");
+    assert!(
+        p1.is_some() || p2.is_some(),
+        "At least one query should succeed"
+    );
 }

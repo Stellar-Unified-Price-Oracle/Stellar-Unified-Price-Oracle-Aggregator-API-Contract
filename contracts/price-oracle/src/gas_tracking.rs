@@ -14,7 +14,7 @@ use soroban_sdk::{
     Address, Env, String,
 };
 
-use crate::{PriceOracleContract, PriceOracleContractClient, storage::compute_median};
+use crate::{storage::compute_median, PriceOracleContract, PriceOracleContractClient};
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -64,10 +64,7 @@ fn measure<F: FnOnce()>(e: &Env, f: F) -> (u64, u64) {
 }
 
 fn row(fn_name: &str, variant: &str, cpu: u64, mem: u64) {
-    println!(
-        "{:<38} {:<28} {:>14} {:>14}",
-        fn_name, variant, cpu, mem
-    );
+    println!("{:<38} {:<28} {:>14} {:>14}", fn_name, variant, cpu, mem);
 }
 
 fn header() {
@@ -251,9 +248,7 @@ fn bench_upgrade(e: &Env, client: &PriceOracleContractClient<'_>) {
     // contract WASM that is already registered in this test environment.
     // We measure the budget for the dispatch/auth overhead by uploading
     // the contract's own WASM bytes and using the resulting hash.
-    let wasm: &[u8] = include_bytes!(
-        "../../../../target/wasm32v1-none/release/price_oracle.wasm"
-    );
+    let wasm: &[u8] = include_bytes!("../../../../target/wasm32v1-none/release/price_oracle.wasm");
     let wasm_hash = e.deployer().upload_contract_wasm(wasm);
     let (cpu, mem) = measure(e, || {
         client.upgrade(&wasm_hash);

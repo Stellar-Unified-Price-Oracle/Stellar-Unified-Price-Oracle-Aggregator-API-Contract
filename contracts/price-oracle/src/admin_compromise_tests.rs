@@ -319,9 +319,9 @@ fn signers_are_independent(signers: &[Signer]) -> bool {
 
 /// Signer eligibility: every signer must be vetted and within rotation age.
 fn signers_are_eligible(signers: &[Signer], now: u32) -> bool {
-    signers.iter().all(|s| {
-        s.eligible && now.saturating_sub(s.provisioned_at) <= MAX_SIGNER_AGE_LEDGERS
-    })
+    signers
+        .iter()
+        .all(|s| s.eligible && now.saturating_sub(s.provisioned_at) <= MAX_SIGNER_AGE_LEDGERS)
 }
 
 /// A declared conflict must carry a mitigation; an undeclared conflict is

@@ -544,15 +544,19 @@ attack!(
 
 /// A VWAP whose `price * volume` products overflow `i128` must never return a
 /// saturated value; it falls back to the unweighted mean of the prices.
-attack!("manipulation", manipulation_vwap_overflow_never_saturates, {
-    let e = Env::default();
-    let big = i128::MAX / 2;
-    let prices = soroban_sdk::Vec::from_slice(&e, &[big, big]);
-    let volumes = soroban_sdk::Vec::from_slice(&e, &[big, big]);
-    let vwap = compute_vwap(&prices, &volumes);
-    assert_eq!(vwap, big, "saturated VWAP returned: {}", vwap);
-    assert!(vwap <= i128::MAX / 2, "VWAP escaped the input envelope");
-});
+attack!(
+    "manipulation",
+    manipulation_vwap_overflow_never_saturates,
+    {
+        let e = Env::default();
+        let big = i128::MAX / 2;
+        let prices = soroban_sdk::Vec::from_slice(&e, &[big, big]);
+        let volumes = soroban_sdk::Vec::from_slice(&e, &[big, big]);
+        let vwap = compute_vwap(&prices, &volumes);
+        assert_eq!(vwap, big, "saturated VWAP returned: {}", vwap);
+        assert!(vwap <= i128::MAX / 2, "VWAP escaped the input envelope");
+    }
+);
 
 /// Trimming must actually discard the extreme value; otherwise the "trimmed"
 /// aggregate is a mean and inherits its full manipulation surface.

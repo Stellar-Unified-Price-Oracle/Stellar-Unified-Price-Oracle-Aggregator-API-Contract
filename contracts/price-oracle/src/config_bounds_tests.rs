@@ -3,8 +3,8 @@
 use soroban_sdk::{testutils::Address as _, Address, Env};
 
 use crate::{
-    test_helpers::setup_contract, Error, PriceOracleContractClient, MAX_HISTORY_LENGTH,
-    MAX_SOURCES, MAX_DECIMALS,
+    test_helpers::setup_contract, Error, PriceOracleContractClient, MAX_DECIMALS,
+    MAX_HISTORY_LENGTH, MAX_SOURCES,
 };
 
 fn setup_config_case<'a>(e: &'a Env) -> (PriceOracleContractClient<'a>, Address) {

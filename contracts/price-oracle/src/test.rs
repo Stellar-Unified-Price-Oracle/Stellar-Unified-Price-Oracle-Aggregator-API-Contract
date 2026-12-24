@@ -685,7 +685,10 @@ fn test_core_flow_against_compiled_wasm() {
     e.mock_all_auths();
 
     let wasm_hash = load_wasm_hash(&e);
-    let contract_id = e.deployer().with_current_contract(wasm_hash).deployed_address();
+    let contract_id = e
+        .deployer()
+        .with_current_contract(wasm_hash)
+        .deployed_address();
     let client = PriceOracleContractClient::new(&e, &contract_id);
 
     let admin = Address::generate(&e);
@@ -778,7 +781,10 @@ fn test_upgrade_preserves_sep40_state() {
     let prev_hash = e
         .deployer()
         .upload_contract_wasm(Bytes::from_slice(&e, &prev_wasm));
-    let contract_id = e.deployer().with_current_contract(prev_hash).deployed_address();
+    let contract_id = e
+        .deployer()
+        .with_current_contract(prev_hash)
+        .deployed_address();
     let client = crate::PriceOracleClient::new(&e, &contract_id);
 
     // --- Initialize and populate representative state ---

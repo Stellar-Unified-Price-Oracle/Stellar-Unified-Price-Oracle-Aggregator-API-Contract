@@ -130,10 +130,8 @@ fn differential_trace_matches_minimal_oracle() {
         let timestamp = BASE_TIMESTAMP + step as u64;
 
         f.env.ledger().set_timestamp(timestamp);
-        f.core
-            .submit_price(&source, &f.asset, price, &timestamp);
-        f.minimal
-            .submit_price(&source, &f.asset, price);
+        f.core.submit_price(&source, &f.asset, price, &timestamp);
+        f.minimal.submit_price(&source, &f.asset, price);
 
         let core_price = core_lastprice(&f);
         let minimal_price = f.minimal.get_price(&f.asset);

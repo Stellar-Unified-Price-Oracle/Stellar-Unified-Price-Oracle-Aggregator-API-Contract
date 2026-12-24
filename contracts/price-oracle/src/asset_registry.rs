@@ -42,10 +42,10 @@
 
 use soroban_sdk::{panic_with_error, Address, BytesN, Env, String, Vec};
 
+use crate::events::AssetIndexMigratedEvent;
 use crate::events::{
     ForeignAssetMappedEvent, ForeignAssetMappingRemovedEvent, ForeignAssetMappingUpdatedEvent,
 };
-use crate::events::AssetIndexMigratedEvent;
 use crate::storage::{
     check_registered_asset, get_admin, read_oracle_sources, read_registered_assets, LEDGER_BUMP,
     LEDGER_THRESHOLD,
@@ -573,9 +573,7 @@ mod tests {
         let env = Env::default();
         env.mock_all_auths();
         let admin = Address::generate(&env);
-        env.storage()
-            .persistent()
-            .set(&DataKey::Admin, &admin);
+        env.storage().persistent().set(&DataKey::Admin, &admin);
         (env, admin)
     }
 
@@ -596,24 +594,15 @@ mod tests {
         let legacy = seed_legacy_assets(&env, 2);
 
         // Only the legacy key exists; the index has not been backfilled.
-        assert!(!env
-            .storage()
-            .persistent()
-            .has(&DataKey::AssetRegistryIndex));
+        assert!(!env.storage().persistent().has(&DataKey::AssetRegistryIndex));
 
         // A read path must not lazily populate the index.
         let _ = read_registered_assets(&env);
-        assert!(!env
-            .storage()
-            .persistent()
-            .has(&DataKey::AssetRegistryIndex));
+        assert!(!env.storage().persistent().has(&DataKey::AssetRegistryIndex));
 
         // The check itself must also stay read-only.
         check_registered_asset(&env, &legacy.get(0).unwrap());
-        assert!(!env
-            .storage()
-            .persistent()
-            .has(&DataKey::AssetRegistryIndex));
+        assert!(!env.storage().persistent().has(&DataKey::AssetRegistryIndex));
     }
 
     #[test]

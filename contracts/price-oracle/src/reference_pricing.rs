@@ -174,7 +174,10 @@ pub fn ref_vwap(prices: &[i128], volumes: &[i128]) -> Option<i128> {
         if v <= 0 {
             continue;
         }
-        match prices[i].checked_mul(v).and_then(|p| weighted_sum.checked_add(p)) {
+        match prices[i]
+            .checked_mul(v)
+            .and_then(|p| weighted_sum.checked_add(p))
+        {
             Some(sum) => weighted_sum = sum,
             None => overflowed = true,
         }

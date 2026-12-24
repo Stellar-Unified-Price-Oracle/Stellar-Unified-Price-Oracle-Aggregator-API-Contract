@@ -288,7 +288,10 @@ fn sybil_source_splitting_does_not_increase_payout() {
     // Profitability: gross reward minus the treasury cut is zero-sum, so the
     // attacker gains nothing versus honest participation.
     let gross = units as u128 * fee;
-    assert_eq!(gross - split_payout, units as u128 * (fee - attacker_net(fee, 80)));
+    assert_eq!(
+        gross - split_payout,
+        units as u128 * (fee - attacker_net(fee, 80))
+    );
 }
 
 #[test]

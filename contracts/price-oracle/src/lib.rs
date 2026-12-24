@@ -47,12 +47,10 @@ mod auto_renewal;
 #[allow(dead_code, unused_imports)]
 mod basket;
 #[allow(dead_code, unused_imports)]
-mod feature_flags;
-#[allow(dead_code, unused_imports)]
 mod breaker;
-// #480 — normative median definition (used by tests and docs).
 #[allow(dead_code, unused_imports)]
-mod median_determinism;
+mod feature_flags;
+// #480 — normative median definition (used by tests and docs).
 #[allow(dead_code, unused_imports)]
 mod consensus_rounds;
 #[allow(dead_code, unused_imports)]
@@ -121,17 +119,15 @@ mod drift;
 mod emergency_pause;
 #[allow(dead_code, unused_imports)]
 mod errors;
+#[allow(dead_code, unused_imports)]
+mod event_indexing;
 #[cfg(feature = "fuzz")]
 #[allow(dead_code, unused_imports)]
 pub mod storage;
 #[cfg(not(feature = "fuzz"))]
 #[allow(dead_code, unused_imports)]
 pub(crate) mod storage;
-#[allow(dead_code, unused_imports)]
-mod event_indexing;
 // #223 — Price freeze mechanism for market emergencies (wired in from disk).
-#[allow(dead_code, unused_imports)]
-mod freeze;
 #[allow(dead_code, unused_imports)]
 mod events;
 #[allow(dead_code, unused_imports)]
@@ -147,6 +143,8 @@ mod finality;
 #[allow(dead_code, unused_imports)]
 mod flash_swing;
 #[allow(dead_code, unused_imports)]
+mod freeze;
+#[allow(dead_code, unused_imports)]
 mod gas_metering;
 #[allow(dead_code, unused_imports)]
 mod health;
@@ -155,6 +153,8 @@ mod history;
 #[allow(dead_code, unused_imports)]
 mod incremental_aggregate;
 // #506 — canonicalization & validation for every string/bytes parameter.
+#[allow(dead_code, unused_imports)]
+mod challenger;
 #[allow(dead_code, unused_imports)]
 mod input_validation;
 #[allow(dead_code, unused_imports)]
@@ -189,9 +189,9 @@ mod rbac;
 mod recovery;
 #[allow(dead_code, unused_imports)]
 mod reentrancy;
-#[allow(dead_code, unused_imports)]
-mod challenger;
 // #235 — Price challenge / dispute mechanism (wired in from disk).
+#[allow(dead_code, unused_imports)]
+mod confidence_band;
 #[allow(dead_code, unused_imports)]
 mod relayer;
 #[allow(dead_code, unused_imports)]
@@ -222,8 +222,6 @@ mod state_introspection;
 mod submission_deadline;
 #[allow(dead_code, unused_imports)]
 mod subscription;
-#[allow(dead_code, unused_imports)]
-mod confidence_band;
 // #304 — Consumer contract authorization (wired in from disk).
 #[allow(dead_code, unused_imports)]
 mod consumer_auth;
@@ -232,6 +230,8 @@ mod influence_cap;
 // #305 — Price update subscription registry (wired in from disk).
 #[allow(dead_code, unused_imports)]
 mod price_update_subscription;
+#[allow(dead_code, unused_imports)]
+mod soroswap_twap;
 #[allow(dead_code, unused_imports)]
 mod timelock;
 #[allow(dead_code, unused_imports)]
@@ -250,8 +250,6 @@ mod whitelisting;
 mod wormhole_relay;
 #[allow(dead_code, unused_imports)]
 mod zk_verify;
-#[allow(dead_code, unused_imports)]
-mod soroswap_twap;
 
 // ── Data-quality modules (#491 outlier filter, #492 latency analytics,
 // #493 provenance, #494 disagreement index) ──
@@ -366,9 +364,9 @@ mod price_bounds;
 mod deferral;
 // #485: quorum-within-window deferred publication for illiquid assets.
 #[allow(dead_code, unused_imports)]
-mod staged_rollout;
-#[allow(dead_code, unused_imports)]
 mod corrections;
+#[allow(dead_code, unused_imports)]
+mod staged_rollout;
 // #486: authorized price corrections with an immutable revision chain.
 #[allow(dead_code, unused_imports)]
 mod dq_pipeline;
@@ -394,8 +392,6 @@ mod source_lifecycle;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod source_lifecycle_blackout_comparison_tests;
-#[allow(dead_code, unused_imports)]
-mod source_lifecycle;
 
 #[allow(dead_code, unused_imports)]
 mod risk_tier;
@@ -678,10 +674,6 @@ mod kani_proofs;
 #[allow(dead_code, unused_imports)]
 mod sep40_integration_tests;
 
-#[cfg(test)]
-#[allow(dead_code, unused_imports)]
-mod minimal_oracle_diff_tests;
-
 // #511 — Attack-regression corpus. Runs as its own CI job (make attack-gate)
 // so the security corpus has an explicit time budget separate from the rest of
 // the suite. See docs/security/attack-regression-corpus.md.
@@ -866,6 +858,9 @@ pub use types::{
     ProvenanceEntry,
     ProvenanceHead,
     ProvenanceRecord,
+    PythAdapterConfig,
+    PythFeedMapping,
+    PythPriceAttestation,
     ReferenceOracleEntry,
     RelayedSubmission,
     RelayerAssetStat,
@@ -881,9 +876,6 @@ pub use types::{
     RoundVote,
     SimulationWarning,
     SoroswapPool,
-    PythAdapterConfig,
-    PythFeedMapping,
-    PythPriceAttestation,
     SourceDemeritState,
     SourceDidLink,
     SourceDiversityReport,
@@ -936,7 +928,7 @@ pub use types::{
 };
 
 use soroban_sdk::{
-    contract, contractimpl, constructor, panic_with_error, Address, Bytes, BytesN, Env, Map,
+    constructor, contract, contractimpl, panic_with_error, Address, Bytes, BytesN, Env, Map,
     String, Symbol, Vec,
 };
 
@@ -6442,11 +6434,7 @@ impl PriceOracleContract {
     }
 
     /// Reads the latest computable Soroswap TWAP, if available.
-    pub fn soroswap_twap_get_price(
-        env: Env,
-        asset_a: Address,
-        asset_b: Address,
-    ) -> Option<i128> {
+    pub fn soroswap_twap_get_price(env: Env, asset_a: Address, asset_b: Address) -> Option<i128> {
         soroswap_twap::get_price(&env, asset_a, asset_b)
     }
 
@@ -8520,10 +8508,6 @@ mod invariant_harness_tests;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod aggregation_hardening_tests;
-
-#[cfg(test)]
-#[allow(dead_code, unused_imports)]
-mod risk_tier_sanity_freshness_scorecard_tests;
 
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]

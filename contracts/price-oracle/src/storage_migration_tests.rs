@@ -19,11 +19,20 @@ fn test_migration_admin_and_config_keys() {
     let client = create_contract(&e);
 
     // Initialize contract with admin and configuration
-    client.initialize(&admin, &2u32, &10u32, &18u32, &String::from_str(&e, "Test Oracle"));
+    client.initialize(
+        &admin,
+        &2u32,
+        &10u32,
+        &18u32,
+        &String::from_str(&e, "Test Oracle"),
+    );
 
     // Verify admin was stored
     let stored_admin = client.get_admin();
-    assert_eq!(stored_admin, admin, "Admin should be preserved across migration");
+    assert_eq!(
+        stored_admin, admin,
+        "Admin should be preserved across migration"
+    );
 }
 
 /// Test migration for source registry keys.
@@ -94,7 +103,10 @@ fn test_migration_price_submission_keys() {
 
     // After migration, submission should persist
     let price_after = client.get_aggregate_price(&asset1);
-    assert!(price_after.is_some(), "Price submission should survive migration");
+    assert!(
+        price_after.is_some(),
+        "Price submission should survive migration"
+    );
 }
 
 /// Test migration for aggregate price keys.
@@ -212,7 +224,10 @@ fn test_migration_optimization_keys() {
 
     // After migration, asset operations should work
     let assets = client.get_all_assets();
-    assert!(assets.len() > 0, "Assets should be enumerable post-migration");
+    assert!(
+        assets.len() > 0,
+        "Assets should be enumerable post-migration"
+    );
 }
 
 /// Test migration for source reputation/compliance keys.
@@ -232,7 +247,11 @@ fn test_migration_source_compliance_keys() {
 
     // After migration, source should still be accessible
     let sources_after = client.get_sources();
-    assert_eq!(sources.len(), sources_after.len(), "Source count should match");
+    assert_eq!(
+        sources.len(),
+        sources_after.len(),
+        "Source count should match"
+    );
 }
 
 /// Test migration for circuit breaker keys.
@@ -267,9 +286,27 @@ fn test_migration_aggregation_keys() {
     // Trigger aggregation
     let sources = client.get_sources();
     if sources.len() >= 3 {
-        submit_test_price(&client, &sources.get(0).unwrap(), &asset, 100_000_000, 1_000_000);
-        submit_test_price(&client, &sources.get(1).unwrap(), &asset, 100_000_000, 1_000_000);
-        submit_test_price(&client, &sources.get(2).unwrap(), &asset, 100_000_000, 1_000_000);
+        submit_test_price(
+            &client,
+            &sources.get(0).unwrap(),
+            &asset,
+            100_000_000,
+            1_000_000,
+        );
+        submit_test_price(
+            &client,
+            &sources.get(1).unwrap(),
+            &asset,
+            100_000_000,
+            1_000_000,
+        );
+        submit_test_price(
+            &client,
+            &sources.get(2).unwrap(),
+            &asset,
+            100_000_000,
+            1_000_000,
+        );
     }
 
     // After migration, aggregation should still work

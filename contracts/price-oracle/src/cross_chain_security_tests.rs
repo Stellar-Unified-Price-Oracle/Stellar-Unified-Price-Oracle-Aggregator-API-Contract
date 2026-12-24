@@ -45,7 +45,10 @@ fn test_verify_validator_set_rejects_unauthorized() {
     submit_test_price(&client, &source, &asset, 50_000_000, 1_000_000);
 
     let price = client.get_aggregate_price(&asset);
-    assert!(price.is_some(), "Validator-submitted price should be accepted");
+    assert!(
+        price.is_some(),
+        "Validator-submitted price should be accepted"
+    );
 }
 
 /// Issue #356: Verify header consistency checks prevent chain-state tampering.

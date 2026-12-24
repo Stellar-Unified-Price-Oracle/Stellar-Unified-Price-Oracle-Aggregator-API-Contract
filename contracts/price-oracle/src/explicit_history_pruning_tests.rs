@@ -30,7 +30,14 @@ fn seed_history(
 ) {
     for i in 0..count {
         ledger_default(e, i + 1, 1000 + (i as u64) * 100);
-        submit_test_price_n(client, source, asset, 100_000 + i as i128, 1000 + (i as u64) * 100, (i + 1) as u64);
+        submit_test_price_n(
+            client,
+            source,
+            asset,
+            100_000 + i as i128,
+            1000 + (i as u64) * 100,
+            (i + 1) as u64,
+        );
     }
 }
 
@@ -66,7 +73,11 @@ fn test_prune_history_emits_one_event_per_pruned_entry() {
 
     let pruned = client.prune_history(&asset, &1u32);
     assert_eq!(pruned, 3);
-    assert_eq!(event_count(&e), 3, "one HistoryPrunedEvent per pruned entry");
+    assert_eq!(
+        event_count(&e),
+        3,
+        "one HistoryPrunedEvent per pruned entry"
+    );
 }
 
 #[test]
