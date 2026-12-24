@@ -4,6 +4,47 @@ This document records the mainnet and testnet deployment configuration, contract
 
 ---
 
+## Governance configuration
+
+Consumers need to know who can change their price feed. The authoritative, machine-readable record of each deployment's governance configuration is published under `deployments/`:
+
+| File | Environment | Status |
+|---|---|---|
+| [`deployments/testnet.json`](../deployments/testnet.json) | Testnet | Published |
+| `deployments/mainnet.json` | Mainnet | Not yet deployed |
+
+Each `deployments/<network>.json` file is the source of truth for that deployment's admin and multisig configuration. The schema is:
+
+```json
+{
+  "network": "testnet",
+  "network_passphrase": "Test SDF Network ; September 2015",
+  "contract_id": "<contract id>",
+  "admin": "<admin address>",
+  "multisig": {
+    "signers": ["<signer address>", "..."],
+    "threshold": 2
+  },
+  "timelock_duration_ledgers": 10,
+  "updated_at": "2026-12-17"
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `network` | string | Network name (`testnet`, `mainnet`, `futurenet`). |
+| `network_passphrase` | string | Stellar network passphrase for the deployment. |
+| `contract_id` | string | Deployed price-oracle contract ID. |
+| `admin` | string | Address that holds the contract admin role. |
+| `multisig.signers` | string[] | Addresses that must sign admin operations. |
+| `multisig.threshold` | integer | Number of signers required to authorize an admin operation. |
+| `timelock_duration_ledgers` | integer | Ledger delay between proposing and executing an admin change (`set_timelock_duration`). |
+| `updated_at` | string | ISO-8601 date of the last update to this record. |
+
+> **Note:** The testnet record is published for transparency and testing only. Testnet keys are not production keys. The mainnet record will be published before mainnet launch and MUST describe a multi-sig or governed-contract admin.
+
+---
+
 ## Contract Addresses
 
 | Environment | Contract ID | Network Passphrase | Deployed At (Ledger) | Notes |
@@ -12,7 +53,7 @@ This document records the mainnet and testnet deployment configuration, contract
 | **Testnet** | `TBD` | `Test SDF Network ; September 2015` | — | Not yet deployed |
 | **Futurenet** | `TBD` | `Test SDF Future Network ; October 2022` | — | Not yet deployed |
 
-> **Instructions:** Replace each `TBD` with the contract ID returned by `soroban contract deploy` after deployment. Record the ledger sequence number at the time of deployment for auditability.
+> **Instructions:** Replace each `TBD` with the contract ID returned by `soroban contract deploy` after deployment. Record the ledger sequence number at the time of deployment for auditability. Keep the matching `deployments/<network>.json` file in sync.
 
 ## Automated public testnet demo
 
@@ -196,6 +237,7 @@ Complete every item before deploying to each environment.
 - [ ] Request each source to submit an initial price to confirm end-to-end flow
 - [ ] Verify `get_price(asset, 0)` returns a valid `AggregatePrice`
 - [ ] Verify events are visible on a Stellar explorer or indexer
+- [ ] Publish or update `deployments/<network>.json` with the admin, multisig signers, threshold, and timelock duration
 
 ### Mainnet-Specific Additional Steps
 
@@ -264,4 +306,3 @@ soroban contract invoke \
   --network <network> \
   -- register_asset \
   --asset <ASSET_CONTRACT_ADDRESS>
-```

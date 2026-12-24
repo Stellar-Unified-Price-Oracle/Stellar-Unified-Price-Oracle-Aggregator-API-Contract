@@ -16,7 +16,7 @@
 //! Registration is admin-gated, so an attacker cannot point the adapter at a
 //! pool they control (same defence as `dex.rs`).
 
-use soroban_sdk::{contractclient, panic_with_error, Address, Env, Symbol};
+use soroban_sdk::{contractclient, contracttype, panic_with_error, Address, Env, Symbol};
 
 use crate::types::{DataKey, ErrorCode};
 
@@ -52,6 +52,7 @@ impl AmmKind {
 
 /// Admin-registered adapter pool: the pool contract plus the asset ordering.
 #[derive(Clone)]
+#[contracttype]
 pub struct AmmAdapterConfig {
     pub pool: Address,
     /// `true` when the oracle asset is the pool's first reserve.
@@ -116,7 +117,11 @@ fn read_reserves(env: &Env, pool: &Address) -> Option<(i128, i128)> {
 /// Applies the #448 minimum-liquidity floor to a reserve pair.
 ///
 /// Returns the quote-side reserve when it clears the floor, `None` otherwise.
-pub fn check_min_liquidity(reserves: (i128, i128), asset_is_a: bool, min_liquidity: i128) -> Option<i128> {
+pub fn check_min_liquidity(
+    reserves: (i128, i128),
+    asset_is_a: bool,
+    min_liquidity: i128,
+) -> Option<i128> {
     let (reserve_a, reserve_b) = reserves;
     if reserve_a <= 0 || reserve_b <= 0 {
         return None;
@@ -159,9 +164,7 @@ pub fn within_deviation(price: i128, reference: i128, max_deviation_bps: u32) ->
     } else {
         reference - price
     };
-    let limit = reference
-        .saturating_mul(max_deviation_bps as i128)
-        / 10_000;
+    let limit = reference.saturating_mul(max_deviation_bps as i128) / 10_000;
     diff <= limit
 }
 

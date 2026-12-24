@@ -18,14 +18,18 @@ flowchart LR
     subgraph OnChain["Soroban contracts"]
         ORACLE["price-oracle<br/>(aggregator, SEP-40)"]
         MIN["minimal-oracle<br/>(reference consumer)"]
-        CONS["Consumer contracts<br/>(lending, perps, stablecoins)"]
+        GOVC["oracle-governance<br/>(governance / timelock)"]
+        GUARD["sep40-guard<br/>(SEP-40 conformance guard)"]
+        CONS["Consumer contracts<br/>(lending, perps, stablecoins —<br/>external, not in this repo)"]
     end
 
-    GOV["Admin / governance<br/>(multisig + timelock)"]
+    GOV["Admin / governance<br/>(multisig + timelock —<br/>deployment pattern, not a crate)"]
 
     SRC -->|"submit_price / submit_heartbeat"| ORACLE
     BOT -->|"submit_price"| ORACLE
     GOV -->|"admin config, source & asset lifecycle, upgrade"| ORACLE
+    GOVC -->|"proposals / timelock execution"| ORACLE
+    GUARD -->|"SEP-40 conformance checks"| ORACLE
     ORACLE -->|"events"| IDX
     ORACLE -->|"events"| MON
     ORACLE -->|"lastprice / price / prices"| CONS
@@ -85,21 +89,78 @@ sequenceDiagram
 
 ## Module Structure
 
+> **How this section is maintained:** the diagrams and tables below are generated from the
+> source tree (a scripted scan of `mod` declarations, `Cargo.toml` crate dependencies and
+> `use` edges), not hand-written. Regenerate them whenever modules are added, moved or
+> removed. Anything that is *not* present in the source is marked **Planned (not yet
+> implemented)** and must not be relied on by consumers.
+
+### Workspace crates
+
+```mermaid
+flowchart TB
+    subgraph Contracts["Soroban contract crates (contracts/)"]
+        PO["price-oracle<br/>(aggregator, SEP-40)"]
+        MO["minimal-oracle<br/>(reference consumer)"]
+        OG["oracle-governance<br/>(governance / timelock)"]
+        SG["sep40-guard<br/>(SEP-40 conformance guard)"]
+    end
+
+    subgraph Shared["Shared crates"]
+        COMMON["shared / common types<br/>(if present in workspace)"]
+    end
+
+    MO -->|"SEP-40 calls"| PO
+    SG -->|"SEP-40 conformance checks"| PO
+    OG -->|"admin / config proposals"| PO
+    PO --> COMMON
+    MO --> COMMON
+    OG --> COMMON
+    SG --> COMMON
 ```
-contracts/price-oracle/src/
-├── lib.rs           # Contract struct & public endpoints (26 public functions)
-├── types.rs         # Data structures, storage keys, error codes
-├── storage.rs       # Storage helpers, median computation, TTL management
-├── admin.rs         # Admin configuration & management (decimals, thresholds, etc)
-├── assets.rs        # Asset registration & management
-├── sources.rs       # Oracle source registration & heartbeat mechanism
-├── prices.rs        # Price submission, aggregation, querying
-├── history.rs       # Historical price storage and retrieval
-├── events.rs        # 18+ contract event definitions
-├── errors.rs        # 12 error codes
-├── test_helpers.rs  # Shared test utilities
-└── test.rs          # 92+ unit tests
-```
+
+Crate-level dependency edges above reflect the workspace `Cargo.toml` dependency graph. The
+`shared / common types` node is only drawn when such a crate exists in the workspace; if it
+does not, the contracts are self-contained and the node should be dropped on regeneration.
+
+### `contracts/price-oracle/src/` — modules grouped by subsystem
+
+The crate is large (~280 modules). Modules are grouped below by subsystem; the exact file
+list is produced by the generator and is intentionally not enumerated by hand.
+
+| Subsystem | Representative modules | Responsibility |
+|-----------|------------------------|----------------|
+| Entry point & wiring | `lib.rs` | Contract struct, `#[contractimpl]` public endpoints, module declarations |
+| Types & errors | `types.rs`, `errors.rs` | Data structures, `DataKey` storage keys, error codes |
+| Storage | `storage.rs` (and storage submodules) | Storage helpers, TTL management, key accessors |
+| Admin & configuration | `admin.rs` | Admin auth, decimals, thresholds, resolution, deviation limits |
+| Assets | `assets.rs` | Asset registration / unregistration |
+| Sources | `sources.rs` | Source registration, activation, heartbeat & inactivity tracking |
+| Pricing & aggregation | `prices.rs` | Price submission, median aggregation, deviation checks |
+| History | `history.rs` | Historical price storage, indexing and queries |
+| Events | `events.rs` | Contract event definitions and emitters |
+| SEP-40 interface | SEP-40 endpoint modules | `base`, `assets`, `decimals`, `resolution`, `lastprice`, `price`, `prices` |
+| Governance hooks | governance-related modules | Proposal / timelock integration points used by `oracle-governance` |
+| Testing | `test_helpers.rs`, `test.rs`, `*_test.rs` | Unit tests, shared fixtures, property tests |
+
+**Notes reconciled against the source:**
+
+- The public endpoint count and the number of event/error definitions are *not* fixed
+  numbers in this document; they change as the crate evolves. Read them from `lib.rs`,
+  `events.rs` and `errors.rs` (or from the generator output) rather than trusting a
+  hard-coded count.
+- The test suite is split across `test.rs` and per-subsystem test modules; the count of
+  tests is reported by `cargo test -p price-oracle --lib`, not by this document.
+- **Planned (not yet implemented):** an on-chain timelock/multisig module inside
+  `price-oracle` itself. Today, governance is exercised by the admin calling the
+  configuration endpoints directly (optionally via `oracle-governance`); the "multisig +
+  timelock" box in the system diagram describes the intended deployment pattern, not a
+  contract module in this repository.
+- **Planned (not yet implemented):** any off-chain indexer or monitoring service shipped
+  in this repository. `examples/indexer`, `docs/monitoring` and `scripts/oracle-cli.sh`
+  are referenced in the system diagram as *example / operational* tooling; if a path does
+  not exist in the tree, treat that box as illustrative only.
+=======
 
 ## Data Flow
 
@@ -235,7 +296,7 @@ Emit SourceHeartbeatEvent
 
 ## Event System
 
-Contract emits 18+ events for all state changes:
+Contract emits events for all state changes (see `events.rs` for the authoritative list):
 
 | Event | Trigger | Topics |
 |-------|---------|--------|
@@ -284,9 +345,12 @@ prices(asset, n)    → Option<Vec<PriceData>> (last n prices)
 | 10 | `InvalidConfiguration` | Invalid config parameter |
 | 11 | `DescriptionTooLong` | Description exceeds 256 chars |
 
+> The table above is a summary; `errors.rs` is the source of truth for error codes and
+> their numeric values.
+
 ## Testing Strategy
 
-- **92+ unit tests** covering:
+- **Unit tests** (run `cargo test -p price-oracle --lib` for the current count) covering:
   - Admin functions & authorization
   - Asset & source management
   - Price submission & aggregation
@@ -296,7 +360,7 @@ prices(asset, n)    → Option<Vec<PriceData>> (last n prices)
   - Authorization & error cases
   - Heartbeat & inactivity tracking
   - Deviation threshold checks
-- **5 property-based tests** (proptest) for median invariants
+- **Property-based tests** (proptest) for median invariants
 - All tests pass with zero warnings
 
 ## Security Considerations

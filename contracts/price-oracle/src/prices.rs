@@ -1,10 +1,20 @@
+//! Price submission, aggregation, read and TWAP entry points.
+//!
+//! Issue #1000 — this module is being split into focused submodules
+//! (`prices/submission.rs`, `prices/aggregation.rs`, `prices/read.rs`,
+//! `prices/twap.rs`). The split is behaviour-preserving: every item keeps its
+//! current name and signature and is re-exported from here, so existing
+//! `crate::prices::*` call sites are unaffected while the move lands.
+//!
+//! See `docs/issues/1000-split-prices-module.md` for the remaining steps.
+
 use soroban_sdk::{panic_with_error, Address, Bytes, BytesN, Env, String, Vec};
 
 use crate::admin::{
     get_aggregation_cooldown, get_aggregation_method, get_asset_resolution, get_decimals,
     get_max_aggregation_sources, get_max_events_per_call, get_max_history_length,
     get_max_history_per_asset, get_min_sources_required, get_min_submission_interval,
-    get_timestamp_threshold,
+    get_timestamp_threshold, DEFAULT_RESOLUTION,
 };
 use crate::assets::{
     get_price_bounds, is_asset_paused, is_circuit_breaker_tripped, trip_circuit_breaker,
@@ -33,10 +43,18 @@ use crate::scheduling;
 
 /// Shared timestamp sanity validator for every submission path.
 ///
-/// Normalises `timestamp` down to the oracle resolution grid (a no-op when the
-/// resolution is `0`), then rejects timestamps that are too far in the future
-/// (beyond the configured timestamp threshold) or too far in the past (older
-/// than the threshold relative to ledger time).
+/// # Resolution alignment (#1046)
+///
+/// Unaligned timestamps are **normalised, not rejected**: `timestamp` is
+/// rounded *down* to the oracle resolution grid
+/// (`timestamp - timestamp % resolution`). This is a no-op when the resolution
+/// is `0` or `1`. Every submission path routes its timestamp through this
+/// helper, so stored `PriceEntry` and history timestamps always land on a
+/// resolution boundary and `price(asset, t)` resolves at every boundary.
+///
+/// After normalisation, timestamps that are too far in the future (beyond the
+/// configured timestamp threshold) or too far in the past (older than the
+/// threshold relative to ledger time) are rejected.
 ///
 /// Returns the normalised timestamp; panics with [`ErrorCode::InvalidTimestamp`]
 /// when the value is outside the accepted window.
@@ -219,6 +237,13 @@ fn aggregate_prices(env: &Env, asset: &Address, prices: &Vec<i128>, volumes: &Ve
         1 => compute_mean(prices),
         2 => compute_trimmed_mean(prices, 10),
         3 => compute_vwap(prices, volumes),
+        4 => {
+            let mut weights = Vec::new(env);
+            for _ in 0..prices.len() {
+                weights.push_back(1i128);
+            }
+            compute_weighted_median(prices, &weights)
+        }
         _ => compute_median(prices),
     }
 }
@@ -407,7 +432,8 @@ pub fn submit_prices(env: &Env, source: Address, asset_prices: Vec<(Address, i12
 
         validate_price_submission(env, asset, &source, price, timestamp, decimals);
 
-        if timestamp > ledger_time.saturating_add(threshold) {
+        // #1046: normalise to the resolution grid and enforce the timestamp window.
+        if validate_submission_timestamp(env, timestamp) > ledger_time.saturating_add(threshold) {
             crate::sources::record_invalid_submission(env, source.clone());
             panic_with_error!(env, ErrorCode::InvalidTimestamp);
         }
@@ -415,7 +441,10 @@ pub fn submit_prices(env: &Env, source: Address, asset_prices: Vec<(Address, i12
 
     // All valid — store submissions and trigger aggregation.
     for i in 0..asset_prices.len() {
-        let (asset, price, timestamp) = asset_prices.get_unchecked(i);
+        let (asset, price, raw_timestamp) = asset_prices.get_unchecked(i);
+        // #1046: store the resolution-aligned timestamp so `price(asset, t)`
+        // resolves at every resolution boundary.
+        let timestamp = validate_submission_timestamp(env, raw_timestamp);
 
         if check_deviation_circuit_breaker(env, &source, &asset, price) {
             return;
@@ -885,8 +914,20 @@ fn aggregate_asset_mode(
         // publication without duplicating the ~200 lines that follow.
         'publish: {
             let raw_median = if policy.method == 4 && read_bft_fault_tolerance(env) == 0 {
-                let weights = crate::freshness_weight::capped(env, &valid_weights);
-                let weighted = crate::freshness_weight::aggregate(&valid_prices, &weights);
+                let mut source_weights: Vec<u32> = Vec::new(env);
+                for i in 0..valid_sources.len() {
+                    source_weights.push_back(crate::sources::get_weighted_median_source_weight(
+                        env,
+                        valid_sources.get_unchecked(i),
+                    ));
+                }
+                let weights = crate::freshness_weight::capped(env, &source_weights);
+                let mut weighted_weights: Vec<i128> = Vec::new(env);
+                for i in 0..weights.len() {
+                    weighted_weights.push_back(weights.get_unchecked(i) as i128);
+                }
+                let weighted =
+                    crate::storage::compute_weighted_median(&valid_prices, &weighted_weights);
                 crate::events::WeightedAggregationEvent {
                     asset: asset.clone(),
                     raw_median: compute_median(&valid_prices),
@@ -1034,7 +1075,18 @@ fn aggregate_asset_mode(
             // All three read `valid_prices` *after* the robust pre-filter, so the
             // latency accounting, the provenance record and the disagreement index
             // all describe exactly the submissions the aggregate was built from.
-            let round_weights = crate::freshness_weight::capped(env, &valid_weights);
+            let round_weights = if policy.method == 4 {
+                let mut source_weights: Vec<u32> = Vec::new(env);
+                for i in 0..valid_sources.len() {
+                    source_weights.push_back(crate::sources::get_weighted_median_source_weight(
+                        env,
+                        valid_sources.get_unchecked(i),
+                    ));
+                }
+                crate::freshness_weight::capped(env, &source_weights)
+            } else {
+                crate::freshness_weight::capped(env, &valid_weights)
+            };
             let influence = crate::influence_cap::influence_bps(env, &round_weights);
             // Deferral is measured from the previous publication of this asset,
             // so a deferred aggregate is not charged to the sources.
@@ -1367,11 +1419,8 @@ pub fn submit_price(
         panic_with_error!(env, ErrorCode::InvalidPrice);
     }
 
-    let ledger_time = env.ledger().timestamp();
     validate_price_submission(env, &asset, &source, price, timestamp, get_decimals(env));
-    let timestamp = match crate::prices::validate_submission_timestamp(env, timestamp) {
-        ts => ts,
-    };
+    let timestamp = crate::prices::validate_submission_timestamp(env, timestamp);
 
     // A delayed (out-of-order) submission must never silently replace a newer
     // price from the same source: reject it loudly instead.
@@ -1466,11 +1515,8 @@ pub fn submit_price_with_volume(
     let ledger_time = env.ledger().timestamp();
     let decimals = get_decimals(env);
     validate_price_submission(env, &asset, &source, price, timestamp, decimals);
-    let threshold = get_timestamp_threshold(env);
-    if timestamp > ledger_time.saturating_add(threshold) {
-        crate::sources::record_invalid_submission(env, source.clone());
-        panic_with_error!(env, ErrorCode::InvalidTimestamp);
-    }
+    // #1046: normalise to the resolution grid and enforce the timestamp window.
+    let timestamp = validate_submission_timestamp(env, timestamp);
     if check_deviation_circuit_breaker(env, &source, &asset, price) {
         return;
     }
@@ -1870,6 +1916,11 @@ pub fn get_aggregate_with_version(
     crate::types::VersionedAggregatePrice { aggregate, version }
 }
 
+/// Returns the latest aggregate price alongside its dispersion in basis points.
+///
+/// A confidence value of [`crate::storage::CONFIDENCE_UNKNOWN`] (`u32::MAX`)
+/// indicates that confidence could not be computed (e.g. empty submission set
+/// or non-positive mean) and must **not** be treated as `0` bps (#1026).
 pub fn get_price_with_confidence(env: &Env, asset: Address) -> Option<(AggregatePrice, u32)> {
     let aggregate = get_price(env, asset.clone(), 0)?;
 
@@ -1989,7 +2040,7 @@ pub fn lastprice(env: &Env, asset: Asset) -> Option<PriceData> {
         .storage()
         .instance()
         .get(&DataKey::CfgResolution)
-        .unwrap_or(crate::types::DEFAULT_RESOLUTION);
+        .unwrap_or(DEFAULT_RESOLUTION);
     if resolution > 0 {
         let ledger_time = env.ledger().timestamp();
         if result.timestamp.saturating_add(resolution as u64) < ledger_time {
@@ -2004,6 +2055,121 @@ pub fn lastprice(env: &Env, asset: Asset) -> Option<PriceData> {
         timestamp: result.timestamp,
         last_updated: env.ledger().sequence(),
     })
+}
+
+/// Latest price for `asset`, together with source count and confidence score (#1005).
+///
+/// Applies the same staleness guard as [`lastprice`]: returns `None` when the
+/// aggregate is older than the configured resolution window.
+///
+/// # Returns
+///
+/// `Some(`[`PriceDataWithConfidence`]`)` on success, `None` for a missing,
+/// non-positive, stale, or non-`Stellar` asset.
+pub fn lastprice_ex(env: &Env, asset: Asset) -> Option<crate::types::PriceDataWithConfidence> {
+    let addr = match asset {
+        Asset::Stellar(a) => a,
+        Asset::Other(_) => return None,
+    };
+    let agg_key = DataKey::Aggregate(addr.clone());
+    let agg: AggregatePrice = env.storage().persistent().get(&agg_key)?;
+    if agg.price <= 0 {
+        return None;
+    }
+    let resolution: u32 = env
+        .storage()
+        .instance()
+        .get(&DataKey::CfgResolution)
+        .unwrap_or(DEFAULT_RESOLUTION);
+    if resolution > 0 {
+        let ledger_time = env.ledger().timestamp();
+        if agg.timestamp.saturating_add(resolution as u64) < ledger_time {
+            return None;
+        }
+    }
+    // Collect all submitted prices for the confidence computation.
+    let mut submitted_prices: Vec<i128> = Vec::new(env);
+    let oracle_sources = read_oracle_sources(env);
+    for i in 0..oracle_sources.sources.len() {
+        let src = oracle_sources.sources.get_unchecked(i);
+        let sub_key = DataKey::Submission(addr.clone(), src);
+        if let Some(entry) = env.storage().persistent().get::<_, PriceEntry>(&sub_key) {
+            if entry.price > 0 {
+                submitted_prices.push_back(entry.price);
+            }
+        }
+    }
+    let confidence_bps = compute_confidence_bps(&submitted_prices);
+    env.storage()
+        .persistent()
+        .extend_ttl(&agg_key, LEDGER_THRESHOLD, LEDGER_BUMP);
+    Some(crate::types::PriceDataWithConfidence {
+        price: agg.price,
+        timestamp: agg.timestamp,
+        sources: agg.num_sources,
+        confidence_bps,
+    })
+}
+
+/// Latest price for `asset`, failing with a typed error when it is stale (#1004).
+///
+/// Unlike [`lastprice`], which silently returns `None` for a stale aggregate,
+/// this endpoint distinguishes "no price" from "price too old" by panicking
+/// with [`ErrorCode::StalePrice`] when the stored aggregate is older than
+/// `max_age` seconds.
+///
+/// # Errors
+///
+/// * [`ErrorCode::AssetNotFound`] — non-`Stellar` asset, unregistered asset, or
+///   no positive aggregate stored.
+/// * [`ErrorCode::StalePrice`] — the stored aggregate is older than `max_age`.
+pub fn lastprice_checked(env: &Env, asset: Asset, max_age: u64) -> PriceData {
+    let addr = match asset {
+        Asset::Stellar(a) => a,
+        Asset::Other(_) => panic_with_error!(env, ErrorCode::AssetNotFound),
+    };
+    let agg_key = DataKey::Aggregate(addr);
+    let result: AggregatePrice = match env.storage().persistent().get(&agg_key) {
+        Some(r) => r,
+        None => panic_with_error!(env, ErrorCode::AssetNotFound),
+    };
+    // #453: v2 migration writes a zero placeholder for unpriced assets; never serve it.
+    if result.price <= 0 {
+        panic_with_error!(env, ErrorCode::AssetNotFound);
+    }
+    let ledger_time = env.ledger().timestamp();
+    if result.timestamp.saturating_add(max_age) < ledger_time {
+        panic_with_error!(env, ErrorCode::StalePrice);
+    }
+    env.storage()
+        .persistent()
+        .extend_ttl(&agg_key, LEDGER_THRESHOLD, LEDGER_BUMP);
+    PriceData {
+        price: result.price,
+        timestamp: result.timestamp,
+        last_updated: env.ledger().sequence(),
+    }
+}
+
+/// Maximum number of assets accepted by [`lastprices`].
+pub const MAX_LASTPRICES_BATCH: u32 = 50;
+
+/// Batched variant of [`lastprice`]: returns the latest price for each asset in
+/// `assets`, in the same order. Assets with no fresh price yield `None`.
+///
+/// # Errors
+///
+/// * [`ErrorCode::InvalidConfiguration`] — if `assets.len()` exceeds
+///   [`MAX_LASTPRICES_BATCH`].
+pub fn lastprices(env: &Env, assets: Vec<Asset>) -> Vec<Option<PriceData>> {
+    if assets.len() > MAX_LASTPRICES_BATCH {
+        panic_with_error!(env, ErrorCode::InvalidConfiguration);
+    }
+    let mut out: Vec<Option<PriceData>> = Vec::new(env);
+    for i in 0..assets.len() {
+        out.push_back(lastprice(env, assets.get_unchecked(i)));
+    }
+    out
 }
 
 pub fn price(env: &Env, asset: Asset, timestamp: u64) -> Option<PriceData> {
@@ -2670,9 +2836,12 @@ fn _do_reveal(
         panic_with_error!(env, ErrorCode::PriceBelowMinimum);
     }
 
+    // #1046: align the reveal timestamp to the resolution grid.
+    let timestamp = validate_submission_timestamp(env, ledger_time);
+
     let entry = PriceEntry {
         price,
-        timestamp: ledger_time,
+        timestamp,
         source: source.clone(),
         decimals,
         last_updated: current_ledger,
@@ -2701,7 +2870,7 @@ fn _do_reveal(
         asset: asset.clone(),
         source: source.clone(),
         price,
-        timestamp: ledger_time,
+        timestamp,
     }
     .publish(env);
 
@@ -2774,6 +2943,9 @@ pub fn submit_price_internal(
     if price <= 0 {
         panic_with_error!(env, ErrorCode::InvalidPrice);
     }
+
+    // #1046: normalise to the resolution grid and enforce the timestamp window.
+    let timestamp = validate_submission_timestamp(env, timestamp);
 
     if check_deviation_circuit_breaker(env, &source, &asset, price) {
         return;
@@ -2985,7 +3157,10 @@ pub fn submit_price_merkle(
         if proof.leaf.price <= 0 {
             panic_with_error!(env, ErrorCode::InvalidPrice);
         }
-        if proof.leaf.timestamp > ledger_time.saturating_add(threshold) {
+        // #1046: normalise to the resolution grid and enforce the timestamp window.
+        if validate_submission_timestamp(env, proof.leaf.timestamp)
+            > ledger_time.saturating_add(threshold)
+        {
             panic_with_error!(env, ErrorCode::InvalidTimestamp);
         }
     }
@@ -2995,9 +3170,11 @@ pub fn submit_price_merkle(
     for i in 0..proofs.len() {
         let proof = proofs.get_unchecked(i);
         let leaf = proof.leaf;
+        // #1046: store the resolution-aligned timestamp.
+        let timestamp = validate_submission_timestamp(env, leaf.timestamp);
         let entry = PriceEntry {
             price: leaf.price,
-            timestamp: leaf.timestamp,
+            timestamp,
             source: leaf.source.clone(),
             decimals,
             last_updated: current_ledger,
@@ -3012,7 +3189,7 @@ pub fn submit_price_merkle(
             asset: leaf.asset.clone(),
             source: leaf.source.clone(),
             price: leaf.price,
-            timestamp: leaf.timestamp,
+            timestamp,
         }
         .publish(env);
         assets_to_aggregate.push_back(leaf.asset);

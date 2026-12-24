@@ -1645,6 +1645,65 @@ pub fn get_source_deposited_bond(env: &Env, source: Address) -> i128 {
         .unwrap_or(0i128)
 }
 
+/// Sets an explicit aggregation weight for a source. Admin-only.
+/// Valid range is `1..=10_000`; weights are additionally capped at aggregation
+/// time by the contract's influence cap.
+pub fn set_source_weight(env: &Env, source: Address, weight: u32) {
+    let admin = get_admin(env);
+    admin.require_auth();
+    if weight > 10_000 {
+        panic_with_error!(env, ErrorCode::InvalidConfiguration);
+    }
+    let key = DataKey::SourceWeight(source.clone());
+    if weight == 0 {
+        env.storage().persistent().remove(&key);
+    } else {
+        env.storage().persistent().set(&key, &weight);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, LEDGER_THRESHOLD, LEDGER_BUMP);
+    }
+    crate::events::SourceWeightChangedEvent {
+        admin,
+        source,
+        weight,
+    }
+    .publish(env);
+}
+
+/// Returns an explicit source weight, or `None` when the source inherits
+/// reputation-and-stake weighting.
+pub fn get_source_weight(env: &Env, source: Address) -> Option<u32> {
+    let key = DataKey::SourceWeight(source.clone());
+    let weight = env.storage().persistent().get(&key);
+    if weight.is_some() {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, LEDGER_THRESHOLD, LEDGER_BUMP);
+    }
+    weight
+}
+
+/// Effective source weight for weighted median aggregation:
+/// explicit config first, otherwise reputation with deposited stake as a
+/// 50/50 blended fallback.
+pub fn get_weighted_median_source_weight(env: &Env, source: Address) -> u32 {
+    if let Some(explicit) = get_source_weight(env, source.clone()) {
+        return explicit;
+    }
+    let reputation = crate::reputation::get_reputation(env, source.clone()) as u64;
+    let required_i128 = get_source_bond(env);
+    if required_i128 <= 0 {
+        return reputation.clamp(1, 10_000) as u32;
+    }
+    let required = required_i128 as u64;
+    let deposited_i128 = get_source_deposited_bond(env, source);
+    let deposited = deposited_i128.max(0) as u64;
+    let stake_bps = ((deposited.saturating_mul(10_000)) / required).min(10_000);
+    let reputation_bps = reputation.saturating_mul(100).min(10_000);
+    ((reputation_bps / 2 + stake_bps / 2).clamp(1, 10_000)) as u32
+}
+
 pub fn deposit_source_bond(env: &Env, source: Address) {
     source.require_auth();
 

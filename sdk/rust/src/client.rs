@@ -32,6 +32,21 @@ impl PriceOracleClient {
         }
     }
 
+    /// Get price together with source count and confidence score (#1005).
+    pub fn get_price_with_confidence_ex(&self, asset: &str) -> Result<Option<PriceWithConfidence>> {
+        if asset.is_empty() {
+            return Err(SdkError::Other("Asset identifier cannot be empty".into()));
+        }
+        // Placeholder: returns Some with mock data to demonstrate the SDK surface.
+        Ok(Some(PriceWithConfidence {
+            asset: asset.to_string(),
+            price: 150_000_000,
+            timestamp: 1234567890,
+            sources: 3,
+            confidence_bps: 50,
+        }))
+    }
+
     /// Get current price for an asset
     pub fn get_price(&self, asset: &str) -> Result<Price> {
         if asset.is_empty() {
@@ -275,6 +290,18 @@ mod tests {
     fn test_new_client() {
         let client = PriceOracleClient::new();
         assert!(client.get_config().is_ok());
+    }
+
+    #[test]
+    fn test_get_price_with_confidence_ex() {
+        let client = PriceOracleClient::new();
+        let result = client.get_price_with_confidence_ex("XLMUSDC");
+        assert!(result.is_ok());
+        let maybe = result.unwrap();
+        assert!(maybe.is_some());
+        let data = maybe.unwrap();
+        assert_eq!(data.sources, 3);
+        assert!(data.confidence_bps < u32::MAX);
     }
 
     #[test]

@@ -33,18 +33,19 @@
 #   check-pins         - every dependency pinned exactly, lockfile in sync (#501)
 #   reproducible-build - two clean builds must produce identical WASM (#501)
 #   dr-drill           - disaster recovery restoration evidence drill (#620)
+#   size-report        - per-module WASM size breakdown via twiggy (#996)
 
 # Determinism & Interleaving Suite (#516)
 #
 # SEP-40 conformance (#515), event-schema golden snapshots (#518) and the
 # N-2..N upgrade matrix (#517) also have their own targets. All of them are
 # plain `cargo test` filters over the contract's test binary.
-.PHONY: all build test lint fmt check clean watch gas-gate load-test \
+.PHONY: all build test test-workspace lint fmt check clean watch gas-gate load-test \
         mutation-gate mutation-per-module hermetic sast secret-scan \
         check-pins reproducible-build security rpc-gate indexer-trust \
         tx-review-gate redaction-gate trust-boundary source-count-bench \
         endpoint-budgets retention-bench burst-capacity malware-scan \
-        attack-gate fuzz-gate kani-gate size-gate
+        attack-gate fuzz-gate kani-gate size-gate abi-snapshot
 
 all: build test
 
@@ -54,43 +55,48 @@ build:
 
 # Format source code
 fmt:
-	cargo fmt --manifest-path contracts/price-oracle/Cargo.toml
+	cargo fmt --all
 
 # Check formatting without modifying files
 check:
-	cargo fmt --manifest-path contracts/price-oracle/Cargo.toml -- --check
+	cargo fmt --all -- --check
 
 # Watch for changes and re-run cargo check + tests
 # Requires: cargo install cargo-watch
 watch:
-	cargo watch -x "check -p price-oracle" -x "test -p price-oracle --lib" -x "clippy -p price-oracle -- -D warnings"
+	cargo watch -x "check --locked -p price-oracle" -x "test --locked -p price-oracle --lib" -x "clippy --locked -p price-oracle -- -D warnings"
 
 # SEP-40 conformance suite (#515): every normative requirement of the published
 # spec, with the deviations and ambiguities recorded in docs/sep40-conformance.md.
 sep40-conformance:
-	cargo test -p price-oracle --lib sep40_conformance -- --nocapture
+	cargo test --locked -p price-oracle --lib sep40_conformance -- --nocapture
 
 # Determinism and interleaving suite (#516): permutations of the bounded
 # operation set, mid-ledger reads, re-entrant callbacks.
 # See docs/interleaving-determinism.md.
 interleaving:
-	cargo test -p price-oracle --lib interleaving -- --nocapture
+	cargo test --locked -p price-oracle --lib interleaving -- --nocapture
 
 # N-2..N upgrade/downgrade round-trip matrix (#517).
 # See docs/version-matrix.md.
 version-matrix:
-	cargo test -p price-oracle --lib version_matrix -- --nocapture
+	cargo test --locked -p price-oracle --lib version_matrix -- --nocapture
 
 # Golden event-schema snapshots (#518). Check only: fails on any unversioned
 # change to an event's topics, payload, field order or field types.
 event-snapshots:
-	cargo test -p price-oracle --lib event_schema -- --nocapture
+	cargo test --locked -p price-oracle --lib event_schema -- --nocapture
+
+# Golden SEP-40 contract interface snapshot (#975). Check only: fails on any
+# drift between the built WASM's interface and the committed snapshot.
+abi-snapshot:
+	./scripts/generate-abi.sh --check
 
 # Deliberate regeneration of the golden event-schema snapshots. CI never runs
 # this: a snapshot is only ever regenerated as a reviewed step, and the diff is
 # part of the pull request.
 event-snapshots-regen:
-	UPDATE_EVENT_SCHEMA_SNAPSHOT=1 cargo test -p price-oracle --lib event_schema -- --nocapture
+	UPDATE_EVENT_SCHEMA_SNAPSHOT=1 cargo test --locked -p price-oracle --lib event_schema -- --nocapture
 	@echo "Review the regenerated contracts/price-oracle/testdata/event_schema.golden before committing."
 
 # All four verification suites in one go.
@@ -105,7 +111,11 @@ ops-check:
 	python3 -m pytest services/runbook services/incident_review services/backup services/capacity -q
 
 test:
-	cargo test -p price-oracle --lib
+	cargo test --locked -p price-oracle --lib
+
+# Test all default workspace members (the fuzzing crate is intentionally excluded).
+test-workspace:
+	cargo test --locked --all-targets
 
 # #825 — tiered nextest runs. `fast` is the pre-push / push tier, `security`
 # runs on PRs, `slow` runs nightly. See docs/nextest-tiers.md.
@@ -120,27 +130,27 @@ test-slow:
 
 # Adversarial gas-budget regression gates (docs/gas-budget.md)
 gas-gate:
-	cargo test -p price-oracle --lib gas_budget_tests -- --nocapture
+	cargo test --locked -p price-oracle --lib gas_budget_tests -- --nocapture
 
 # Adversarial load test v2 (docs/gas-usage.md)
 load-test:
-	cargo test -p price-oracle --lib load_v2 -- --nocapture --test-threads=1
+	cargo test --locked -p price-oracle --lib load_v2 -- --nocapture --test-threads=1
 
 # Worst-case configured source-count benchmark (docs/source-count-benchmark.md)
 source-count-bench:
-	cargo test -p price-oracle --lib source_count_bench -- --nocapture --test-threads=1
+	cargo test --locked -p price-oracle --lib source_count_bench -- --nocapture --test-threads=1
 
 # Per-endpoint compute and storage budget gate (docs/endpoint-budgets.md)
 endpoint-budgets:
-	cargo test -p price-oracle --lib endpoint_budget -- --nocapture
+	cargo test --locked -p price-oracle --lib endpoint_budget -- --nocapture
 
 # Worst-case history retention benchmark (docs/history-retention-benchmark.md)
 retention-bench:
-	cargo test -p price-oracle --lib retention_bench -- --nocapture --test-threads=1
+	cargo test --locked -p price-oracle --lib retention_bench -- --nocapture --test-threads=1
 
 # Ledger burst submission capacity test (docs/ledger-burst-capacity.md)
 burst-capacity:
-	cargo test -p price-oracle --lib burst_capacity -- --nocapture --test-threads=1
+	cargo test --locked -p price-oracle --lib burst_capacity -- --nocapture --test-threads=1
 
 # Verify the mutation gate's own logic (scoring, thresholds, waivers).
 # Needs only bash + jq, so it runs in seconds and needs no cargo-mutants.
@@ -182,18 +192,37 @@ attack-gate:
 fuzz-gate:
 	./scripts/fuzz-corpus-gate.sh
 
-# #836 WASM size gate: the release artifact must stay under the declared cap.
-# SIZE_BUDGET_BYTES overrides the default (65536 bytes).
+# #836/#990 WASM size gate: the release artifact must stay under the cap
+# declared for the target network in config/network.toml. SIZE_BUDGET_BYTES
+# overrides the configured limit when set.
 size-gate: build
 	@set -eu; \
 	wasm=target/wasm32v1-none/release/price_oracle.wasm; \
-	budget=$${SIZE_BUDGET_BYTES:-65536}; \
+	network=$${NETWORK:-mainnet}; \
+	budget=$${SIZE_BUDGET_BYTES:-$$(python3 -c 'import sys, tomllib; cfg = tomllib.load(open("config/network.toml", "rb")); net = cfg.get(sys.argv[1]); sys.exit("unknown network: " + sys.argv[1]) if net is None else print(net["wasm_size_limit_bytes"])' "$$network")}; \
 	size=$$(wc -c < "$$wasm"); \
-	echo "wasm size: $$size bytes (budget $$budget)"; \
+	echo "wasm size: $$size bytes (budget $$budget, network $$network)"; \
 	if [ "$$size" -gt "$$budget" ]; then \
-		echo "::error::$$wasm is $$size bytes, over the $$budget byte budget"; \
+		echo "::error::$$wasm is $$size bytes, over the $$budget byte budget for $$network"; \
 		exit 1; \
 	fi
+
+# #996 per-module WASM size breakdown via twiggy. Writes a text report to
+# size-artifacts/twiggy.txt (override with SIZE_REPORT). Requires twiggy:
+#   cargo install twiggy --locked
+size-report: build
+	@set -eu; \
+	wasm=target/wasm32v1-none/release/price_oracle.wasm; \
+	report=$${SIZE_REPORT:-size-artifacts/twiggy.txt}; \
+	mkdir -p "$$(dirname "$$report")"; \
+	if ! command -v twiggy >/dev/null 2>&1; then \
+		echo "::error::twiggy not found; install with: cargo install twiggy --locked"; \
+		exit 1; \
+	fi; \
+	{ echo "== twiggy top (shallow) =="; twiggy top -n 50 "$$wasm"; \
+	  echo; echo "== twiggy top (modules) =="; twiggy top -n 50 -f modules "$$wasm"; \
+	} > "$$report"; \
+	echo "size report written to $$report"
 
 # #512 bounded proofs; needs the Kani verifier (KANI_BUDGET_SECONDS, default 1800).
 kani-gate:
@@ -229,6 +258,13 @@ trust-boundary: rpc-gate indexer-trust tx-review-gate redaction-gate
 	python3 -m pytest services/rpc_guard services/indexer services/tx_review \
 		services/evidence_redaction -q
 
+# #1058: the error-code registry is generated from errors.rs. Fails if
+# docs/error-codes.md, docs/errors/REGISTRY.md, docs/errors/registry.json or
+# docs/errors/errors.lock.json are stale, or if codes collide or were renumbered.
+# Regenerate with: python3 scripts/devx/gen_error_registry.py
+error-registry-check:
+	python3 scripts/devx/gen_error_registry.py --check
+
 # #620: disaster recovery restoration evidence drill. Restores a
 # production-shaped off-chain state backup into an isolated environment and
 # records completeness checks (checksums, schema version, reconciled ledger
@@ -236,9 +272,14 @@ trust-boundary: rpc-gate indexer-trust tx-review-gate redaction-gate
 dr-drill:
 	python3 -m services.dr_drill.gate --report dr-artifacts/restore-drill.md
 
+# #1056: every script referenced by docs, this Makefile or a workflow must
+# exist on disk. Fails the build on a dangling reference.
+check-scripts:
+	./scripts/check-script-references.sh
+
 # Run clippy linter
 lint:
-	cargo clippy -p price-oracle -- -D warnings
+	cargo clippy --locked -p price-oracle -- -D warnings
 
 SHELL := /bin/bash
 
@@ -252,7 +293,8 @@ BUILD_FLAGS := -p price-oracle --locked --release --target wasm32v1-none
 
 .PHONY: build fmt check watch sep40-conformance interleaving version-matrix \
         event-snapshots event-snapshots-regen conformance ops-check \
-        verify-toolchain verify-lockfile verify-build verify-onchain verify
+        verify-toolchain verify-lockfile verify-build verify-onchain verify \
+        check-scripts
 
 # Production contract verification checklist (#612).
 # Step 1: record the exact toolchain used for the release build.
@@ -289,6 +331,9 @@ verify-onchain:
 
 # Convenience: run the reproducible portion of the checklist.
 verify: verify-toolchain verify-build
+
+# #1056: referenced-script existence check, run before any release step.
+verify: check-scripts
 
 clean:
 	cargo clean

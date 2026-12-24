@@ -113,11 +113,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@0e58746831d1ffcee8fcebf0aebabfaf3d5a88be # 1.91.0
         with:
+          toolchain: 1.91.0
           targets: wasm32v1-none
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: rust-stable
       - name: Test Rust consumer quickstart
-        run: cargo test --manifest-path examples/rust-consumer/Cargo.toml
+        run: cargo test --locked --manifest-path examples/rust-consumer/Cargo.toml
 
   # #841: one job for all Python — ruff, mypy and pytest over services/,
   # scripts/ and sdk/python. Config lives in the root pyproject.toml; the

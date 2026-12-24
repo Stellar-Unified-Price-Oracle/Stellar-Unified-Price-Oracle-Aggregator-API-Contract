@@ -94,11 +94,11 @@ run_once() {
   run_index=$((run_index + 1))
   local log_file="$ARTIFACT_DIR/run-${run_index}.log"
 
-  log "run ${run_index}/${REPEAT}: cargo test --lib ${FILTER}"
+  log "run ${run_index}/${REPEAT}: cargo test --locked --lib ${FILTER}"
   # Default capture mode (not --nocapture): the SDK writes a "Writing test
   # snapshot ..." line per test, and with capture off that line interleaves into
   # the result line and drags a path into the determinism diff.
-  if cargo test -p price-oracle --lib -- --test-threads=1 "$FILTER" \
+  if cargo test --locked -p price-oracle --lib -- --test-threads=1 "$FILTER" \
        > "$log_file" 2>&1; then
     log "run ${run_index}: pass ($(grep -oE '[0-9]+ passed' "$log_file" | head -1))"
     return 0

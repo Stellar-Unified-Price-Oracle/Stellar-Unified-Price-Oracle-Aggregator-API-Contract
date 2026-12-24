@@ -6,7 +6,7 @@
 //! |---|---|---|---|---|---|
 //! | `rate_limiting::check_rate_limit` | per consumer, per ledger | persistent `QueryCount(consumer, seq)` | Free 10 / Basic 100 / Premium unlimited | new ledger sequence | no |
 //! | `prices::check_rate_limit_and_increment` | per consumer, per ledger | temporary `QueryCount(consumer, seq)` | `QueryRateLimit` (default 100); subscribers exempt | new ledger sequence | no |
-//! | `storage::check_rate_limit` + `increment_query_count` | per consumer, per ledger | temporary `QueryCount(consumer, seq)` | `QueryRateLimit` | new ledger sequence | no |
+//! | `storage::check_rate_limit` + `increment_query_count` | per consumer, per ledger | temporary `QueryCount(consumer, seq)` | `QueryRateLimit` | new ledger sequence | removed (#963) |
 //!
 //! There is no per-source, per-asset or global limiter. None of the consumer
 //! limiters is called from a public endpoint, so today no query is throttled
@@ -181,6 +181,7 @@ fn persistent_and_temporary_counters_do_not_share_state() {
         allowed(&e, &client.address, &consumer);
     }
     e.as_contract(&client.address, || {
-        assert!(crate::storage::check_rate_limit(&e, &consumer));
+        let key = DataKey::QueryCount(consumer.clone(), 100);
+        assert_eq!(e.storage().temporary().get::<_, u32>(&key), None);
     });
 }

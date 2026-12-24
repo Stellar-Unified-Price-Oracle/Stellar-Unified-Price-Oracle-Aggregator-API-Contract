@@ -2,7 +2,10 @@
 
 use soroban_sdk::{testutils::Address as _, Address, Env};
 
-use crate::{test_helpers::setup_contract, PriceOracleContractClient};
+use crate::{
+    test_helpers::setup_contract, Error, PriceOracleContractClient, MAX_HISTORY_LENGTH,
+    MAX_SOURCES, MAX_DECIMALS,
+};
 
 fn setup_config_case<'a>(e: &'a Env) -> (PriceOracleContractClient<'a>, Address) {
     let (client, admin) = setup_contract(e);
@@ -326,6 +329,60 @@ fn boundary_test_decimals_at_limit() {
     // Test above limit (19)
     let result2 = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         client.set_decimals(&19u32);
+    }));
+    assert!(result2.is_err());
+}
+
+#[test]
+fn validates_trim_percent_lower_bound() {
+    let e = Env::default();
+    let (client, _admin) = setup_config_case(&e);
+
+    // Test minimum valid value (0 = no trimming)
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        client.set_trim_percent(&0u32);
+    }));
+    assert!(result.is_ok());
+}
+
+#[test]
+fn validates_trim_percent_upper_bound() {
+    let e = Env::default();
+    let (client, _admin) = setup_config_case(&e);
+
+    // Test maximum valid value (50 = 25% trimmed from each tail)
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        client.set_trim_percent(&50u32);
+    }));
+    assert!(result.is_ok());
+}
+
+#[test]
+fn rejects_trim_percent_too_large() {
+    let e = Env::default();
+    let (client, _admin) = setup_config_case(&e);
+
+    // Test just above the maximum (51)
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        client.set_trim_percent(&51u32);
+    }));
+    assert!(result.is_err());
+}
+
+#[test]
+fn boundary_test_trim_percent_at_limit() {
+    let e = Env::default();
+    let (client, _admin) = setup_config_case(&e);
+
+    // Test at limit (50)
+    let result1 = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        client.set_trim_percent(&50u32);
+    }));
+    assert!(result1.is_ok());
+
+    // Test above limit (51)
+    let result2 = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        client.set_trim_percent(&51u32);
     }));
     assert!(result2.is_err());
 }

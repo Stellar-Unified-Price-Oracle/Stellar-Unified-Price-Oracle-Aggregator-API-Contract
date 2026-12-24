@@ -38,9 +38,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use price_oracle::core_pricing::{
-    mean_core, median_core, trimmed_mean_core, weighted_median_core,
-};
+use price_oracle::core_pricing::{mean_core, median_core, trimmed_mean_core, weighted_median_core};
 use soroban_sdk::Env;
 
 // We need a minimal Soroban Env for the SDK-side.  In the fuzz context the
@@ -81,10 +79,7 @@ fuzz_target!(|data: &[u8]| {
     let prices: Vec<i128> = raw_vals[..price_len].to_vec();
     let raw_weights = &raw_vals[price_len..];
     // Clamp weights to [1, 100] so they represent valid reputation scores.
-    let weights: Vec<i128> = raw_weights
-        .iter()
-        .map(|&w| w.rem_euclid(100) + 1)
-        .collect();
+    let weights: Vec<i128> = raw_weights.iter().map(|&w| w.rem_euclid(100) + 1).collect();
 
     let env = Env::default();
     let sdk_prices = to_sdk_vec(&env, &prices);
@@ -93,11 +88,14 @@ fuzz_target!(|data: &[u8]| {
     {
         use price_oracle::storage::compute_median;
         let core_v = median_core(&prices);
-        let sdk_v  = compute_median(&sdk_prices);
+        let sdk_v = compute_median(&sdk_prices);
         assert_eq!(
-            core_v, sdk_v,
+            core_v,
+            sdk_v,
             "MEDIAN DIVERGENCE: core={}, sdk={}, prices={:?}",
-            core_v, sdk_v, &prices[..prices.len().min(8)]
+            core_v,
+            sdk_v,
+            &prices[..prices.len().min(8)]
         );
     }
 
@@ -105,10 +103,11 @@ fuzz_target!(|data: &[u8]| {
     {
         use price_oracle::storage::compute_mean;
         let core_v = mean_core(&prices);
-        let sdk_v  = compute_mean(&sdk_prices);
+        let sdk_v = compute_mean(&sdk_prices);
         assert_eq!(
             core_v, sdk_v,
-            "MEAN DIVERGENCE: core={}, sdk={}", core_v, sdk_v
+            "MEAN DIVERGENCE: core={}, sdk={}",
+            core_v, sdk_v
         );
     }
 
@@ -116,10 +115,11 @@ fuzz_target!(|data: &[u8]| {
     {
         use price_oracle::storage::compute_trimmed_mean;
         let core_v = trimmed_mean_core(&prices, 10);
-        let sdk_v  = compute_trimmed_mean(&sdk_prices, 10);
+        let sdk_v = compute_trimmed_mean(&sdk_prices, 10);
         assert_eq!(
             core_v, sdk_v,
-            "TRIMMED_MEAN DIVERGENCE: core={}, sdk={}", core_v, sdk_v
+            "TRIMMED_MEAN DIVERGENCE: core={}, sdk={}",
+            core_v, sdk_v
         );
     }
 
@@ -129,10 +129,11 @@ fuzz_target!(|data: &[u8]| {
         use price_oracle::storage::compute_weighted_median;
         let sdk_weights = to_sdk_vec(&env, &weights);
         let core_v = weighted_median_core(&prices, &weights);
-        let sdk_v  = compute_weighted_median(&sdk_prices, &sdk_weights);
+        let sdk_v = compute_weighted_median(&sdk_prices, &sdk_weights);
         assert_eq!(
             core_v, sdk_v,
-            "WEIGHTED_MEDIAN DIVERGENCE: core={}, sdk={}", core_v, sdk_v
+            "WEIGHTED_MEDIAN DIVERGENCE: core={}, sdk={}",
+            core_v, sdk_v
         );
     }
 });

@@ -8,11 +8,12 @@ repository = "https://github.com/Stellar-Unified-Price-Oracle/Stellar-Unified-Pr
 license = "Apache-2.0"
 
 [dependencies]
-soroban-sdk = { version = "21.1.0", optional = true }
+soroban-sdk = { workspace = true, optional = true }
 serde = { version = "1.0", optional = true, features = ["derive"] }
 serde_json = { version = "1.0", optional = true }
 
 [dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
 
 [features]
 default = []

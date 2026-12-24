@@ -55,9 +55,13 @@ fuzz_target!(|data: &[u8]| {
     // ── invariant 1: k-th element correctness ────────────────────────────────
     quickselect_core(&mut arr, k);
     assert_eq!(
-        arr[k], expected_kth,
+        arr[k],
+        expected_kth,
         "QUICKSELECT k={} wrong: got {} expected {}, original={:?}",
-        k, arr[k], expected_kth, &sorted[..n.min(8)]
+        k,
+        arr[k],
+        expected_kth,
+        &sorted[..n.min(8)]
     );
 
     // ── invariant 2: lower partition ≤ pivot ─────────────────────────────────
@@ -65,7 +69,10 @@ fuzz_target!(|data: &[u8]| {
     for (i, &v) in arr[..k].iter().enumerate() {
         assert!(
             v <= pivot,
-            "PARTITION LOWER violated at i={}: {} > pivot={}", i, v, pivot
+            "PARTITION LOWER violated at i={}: {} > pivot={}",
+            i,
+            v,
+            pivot
         );
     }
 
@@ -73,7 +80,10 @@ fuzz_target!(|data: &[u8]| {
     for (i, &v) in arr[k + 1..].iter().enumerate() {
         assert!(
             v >= pivot,
-            "PARTITION UPPER violated at i={}: {} < pivot={}", k + 1 + i, v, pivot
+            "PARTITION UPPER violated at i={}: {} < pivot={}",
+            k + 1 + i,
+            v,
+            pivot
         );
     }
 

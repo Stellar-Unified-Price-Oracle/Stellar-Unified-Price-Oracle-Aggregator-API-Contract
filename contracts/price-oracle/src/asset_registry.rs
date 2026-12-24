@@ -45,6 +45,7 @@ use soroban_sdk::{panic_with_error, Address, BytesN, Env, String, Vec};
 use crate::events::{
     ForeignAssetMappedEvent, ForeignAssetMappingRemovedEvent, ForeignAssetMappingUpdatedEvent,
 };
+use crate::events::AssetIndexMigratedEvent;
 use crate::storage::{
     check_registered_asset, get_admin, read_oracle_sources, read_registered_assets, LEDGER_BUMP,
     LEDGER_THRESHOLD,
@@ -54,6 +55,10 @@ use crate::types::{DataKey, ErrorCode, ForeignAssetMapping};
 /// Maximum number of decimals a foreign asset may declare. Mirrors the
 /// widest representation the oracle can rescale without overflow.
 pub const MAX_FOREIGN_DECIMALS: u32 = 18;
+
+/// Upper bound on the number of legacy `AssetRegistered` entries a single
+/// [`migrate_asset_index`] call will backfill into `AssetRegistryIndex`.
+pub const MAX_ASSET_INDEX_MIGRATION_BATCH: u32 = 100;
 
 /// Result of a sandbox certification run for a prospective source.
 ///
@@ -120,6 +125,80 @@ fn append_index(env: &Env, key: DataKey, entry: (String, BytesN<32>)) {
     env.storage()
         .persistent()
         .extend_ttl(&key, LEDGER_THRESHOLD, LEDGER_BUMP);
+}
+
+/// Backfills `AssetRegistryIndex` from legacy `AssetRegistered` entries in
+/// bounded batches. Admin-only.
+///
+/// The migration is idempotent: entries already present in the index are
+/// skipped, so the endpoint can be called repeatedly until it reports
+/// completion. Each call processes at most `batch` legacy entries (clamped to
+/// [`MAX_ASSET_INDEX_MIGRATION_BATCH`]) and emits an
+/// [`AssetIndexMigratedEvent`] describing progress.
+///
+/// # Arguments
+/// * `batch` — maximum number of legacy entries to inspect in this call.
+///
+/// # Returns
+/// The number of legacy entries inspected in this call.
+///
+/// # Errors
+///
+/// * [`ErrorCode::NotAuthorized`] — caller is not the admin.
+pub fn migrate_asset_index(env: &Env, batch: u32) -> u32 {
+    let admin = get_admin(env);
+    admin.require_auth();
+
+    let limit = if batch > MAX_ASSET_INDEX_MIGRATION_BATCH {
+        MAX_ASSET_INDEX_MIGRATION_BATCH
+    } else {
+        batch
+    };
+
+    let legacy: Vec<Address> = env
+        .storage()
+        .persistent()
+        .get(&DataKey::AssetRegistered)
+        .unwrap_or(Vec::new(env));
+
+    let mut index: Vec<Address> = env
+        .storage()
+        .persistent()
+        .get(&DataKey::AssetRegistryIndex)
+        .unwrap_or(Vec::new(env));
+
+    let mut processed = 0u32;
+    let mut migrated = 0u32;
+    for asset in legacy.iter() {
+        if processed >= limit {
+            break;
+        }
+        processed += 1;
+        if !index.contains(&asset) {
+            index.push_back(asset);
+            migrated += 1;
+        }
+    }
+
+    if migrated > 0 {
+        env.storage()
+            .persistent()
+            .set(&DataKey::AssetRegistryIndex, &index);
+        env.storage().persistent().extend_ttl(
+            &DataKey::AssetRegistryIndex,
+            LEDGER_THRESHOLD,
+            LEDGER_BUMP,
+        );
+    }
+
+    AssetIndexMigratedEvent {
+        processed,
+        migrated,
+        remaining: legacy.len().saturating_sub(processed),
+    }
+    .publish(env);
+
+    processed
 }
 
 fn remove_from_index(env: &Env, key: DataKey, entry: &(String, BytesN<32>)) {
@@ -481,4 +560,139 @@ pub(crate) fn resolve_enabled_mapping(
         panic_with_error!(env, ErrorCode::ForeignAssetMappingDisabled);
     }
     mapping
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::write_registered_assets;
+    use soroban_sdk::testutils::Address as _;
+    use soroban_sdk::Env;
+
+    fn setup() -> (Env, Address) {
+        let env = Env::default();
+        env.mock_all_auths();
+        let admin = Address::generate(&env);
+        env.storage()
+            .persistent()
+            .set(&DataKey::Admin, &admin);
+        (env, admin)
+    }
+
+    fn seed_legacy_assets(env: &Env, count: u32) -> Vec<Address> {
+        let mut legacy: Vec<Address> = Vec::new(env);
+        for _ in 0..count {
+            legacy.push_back(Address::generate(env));
+        }
+        env.storage()
+            .persistent()
+            .set(&DataKey::AssetRegistered, &legacy);
+        legacy
+    }
+
+    #[test]
+    fn read_endpoints_do_not_write_persistent_storage() {
+        let (env, _admin) = setup();
+        let legacy = seed_legacy_assets(&env, 2);
+
+        // Only the legacy key exists; the index has not been backfilled.
+        assert!(!env
+            .storage()
+            .persistent()
+            .has(&DataKey::AssetRegistryIndex));
+
+        // A read path must not lazily populate the index.
+        let _ = read_registered_assets(&env);
+        assert!(!env
+            .storage()
+            .persistent()
+            .has(&DataKey::AssetRegistryIndex));
+
+        // The check itself must also stay read-only.
+        check_registered_asset(&env, &legacy.get(0).unwrap());
+        assert!(!env
+            .storage()
+            .persistent()
+            .has(&DataKey::AssetRegistryIndex));
+    }
+
+    #[test]
+    fn migrate_asset_index_is_batched_and_idempotent() {
+        let (env, _admin) = setup();
+        let legacy = seed_legacy_assets(&env, 5);
+
+        // First batch migrates two entries.
+        let processed = migrate_asset_index(&env, 2);
+        assert_eq!(processed, 2);
+        let index: Vec<Address> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::AssetRegistryIndex)
+            .unwrap();
+        assert_eq!(index.len(), 2);
+
+        // Second batch migrates the remaining three.
+        let processed = migrate_asset_index(&env, 10);
+        assert_eq!(processed, 3);
+        let index: Vec<Address> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::AssetRegistryIndex)
+            .unwrap();
+        assert_eq!(index.len(), 5);
+
+        // Re-running is a no-op: nothing new is added.
+        let processed = migrate_asset_index(&env, 10);
+        assert_eq!(processed, 5);
+        let index: Vec<Address> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::AssetRegistryIndex)
+            .unwrap();
+        assert_eq!(index.len(), 5);
+
+        // Every legacy asset is now resolvable through the index.
+        for asset in legacy.iter() {
+            assert!(index.contains(&asset));
+        }
+    }
+
+    #[test]
+    fn migrate_asset_index_clamps_batch_size() {
+        let (env, _admin) = setup();
+        seed_legacy_assets(&env, MAX_ASSET_INDEX_MIGRATION_BATCH + 5);
+
+        let processed = migrate_asset_index(&env, u32::MAX);
+        assert_eq!(processed, MAX_ASSET_INDEX_MIGRATION_BATCH);
+    }
+
+    #[test]
+    fn migrate_asset_index_requires_admin() {
+        let env = Env::default();
+        let admin = Address::generate(&env);
+        env.storage().persistent().set(&DataKey::Admin, &admin);
+        seed_legacy_assets(&env, 1);
+
+        // No auth mocked: the admin check must fail.
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            migrate_asset_index(&env, 1)
+        }));
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn write_registered_assets_keeps_index_in_sync() {
+        let (env, _admin) = setup();
+        let asset = Address::generate(&env);
+        let mut assets: Vec<Address> = Vec::new(&env);
+        assets.push_back(asset.clone());
+        write_registered_assets(&env, &assets);
+
+        let index: Vec<Address> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::AssetRegistryIndex)
+            .unwrap();
+        assert!(index.contains(&asset));
+    }
 }
