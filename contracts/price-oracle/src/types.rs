@@ -1117,6 +1117,16 @@ pub enum DataKey {
     BreakerSourceRecovery(Address),
     /// Admin-configured emergency fallback price with mandatory expiry (#1013).
     EmergencyFallback(Address),
+
+    // -------------------------------------------------------------------------
+    // #1006: SDEX order-book mid-price adapter
+    // -------------------------------------------------------------------------
+    /// Latest SDEX order-book snapshot for a (base, quote) asset pair.
+    SdexSnapshot(Address, Address),
+    /// Maximum allowed spread in basis points for the SDEX manipulation guard (u32).
+    SdexMaxSpreadBps,
+    /// Minimum combined order-book depth for the SDEX manipulation guard (i128).
+    SdexMinDepth,
 }
 
 /// A price submission from a single oracle source for a specific asset.
@@ -1471,6 +1481,23 @@ pub struct ExternalDataProof {
     pub data_hash: BytesN<32>,
     pub timestamp: u64,
     pub signature: BytesN<64>,
+}
+
+/// Extended price data returned by [`lastprice_ex`], carrying quality metadata
+/// so consumers can weigh confidence alongside the price (#1005).
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[contracttype]
+pub struct PriceDataWithConfidence {
+    /// Aggregated price value scaled by `10^decimals`.
+    pub price: i128,
+    /// Unix timestamp (seconds) of the price observation.
+    pub timestamp: u64,
+    /// Number of distinct oracle sources that contributed to this aggregate.
+    pub sources: u32,
+    /// Coefficient of variation of contributing source prices in basis points
+    /// (`stddev * 10_000 / mean`). Lower means tighter agreement.
+    /// `u32::MAX` when fewer than two sources contributed or the mean is non-positive.
+    pub confidence_bps: u32,
 }
 
 /// SEP-40 compatible price data returned by the standard oracle interface methods.

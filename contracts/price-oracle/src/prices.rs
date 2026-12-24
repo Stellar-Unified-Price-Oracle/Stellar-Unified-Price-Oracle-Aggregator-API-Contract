@@ -2060,6 +2060,60 @@ pub fn lastprice(env: &Env, asset: Asset) -> Option<PriceData> {
     })
 }
 
+/// Latest price for `asset`, together with source count and confidence score (#1005).
+///
+/// Applies the same staleness guard as [`lastprice`]: returns `None` when the
+/// aggregate is older than the configured resolution window.
+///
+/// # Returns
+///
+/// `Some(`[`PriceDataWithConfidence`]`)` on success, `None` for a missing,
+/// non-positive, stale, or non-`Stellar` asset.
+pub fn lastprice_ex(env: &Env, asset: Asset) -> Option<crate::types::PriceDataWithConfidence> {
+    let addr = match asset {
+        Asset::Stellar(a) => a,
+        Asset::Other(_) => return None,
+    };
+    let agg_key = DataKey::Aggregate(addr.clone());
+    let agg: AggregatePrice = env.storage().persistent().get(&agg_key)?;
+    if agg.price <= 0 {
+        return None;
+    }
+    let resolution: u32 = env
+        .storage()
+        .instance()
+        .get(&DataKey::CfgResolution)
+        .unwrap_or(DEFAULT_RESOLUTION);
+    if resolution > 0 {
+        let ledger_time = env.ledger().timestamp();
+        if agg.timestamp.saturating_add(resolution as u64) < ledger_time {
+            return None;
+        }
+    }
+    // Collect all submitted prices for the confidence computation.
+    let mut submitted_prices: Vec<i128> = Vec::new(env);
+    let oracle_sources = read_oracle_sources(env);
+    for i in 0..oracle_sources.sources.len() {
+        let src = oracle_sources.sources.get_unchecked(i);
+        let sub_key = DataKey::Submission(addr.clone(), src);
+        if let Some(entry) = env.storage().persistent().get::<_, PriceEntry>(&sub_key) {
+            if entry.price > 0 {
+                submitted_prices.push_back(entry.price);
+            }
+        }
+    }
+    let confidence_bps = compute_confidence_bps(&submitted_prices);
+    env.storage()
+        .persistent()
+        .extend_ttl(&agg_key, LEDGER_THRESHOLD, LEDGER_BUMP);
+    Some(crate::types::PriceDataWithConfidence {
+        price: agg.price,
+        timestamp: agg.timestamp,
+        sources: agg.num_sources,
+        confidence_bps,
+    })
+}
+
 /// Latest price for `asset`, failing with a typed error when it is stale (#1004).
 ///
 /// Unlike [`lastprice`], which silently returns `None` for a stale aggregate,

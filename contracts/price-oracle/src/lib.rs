@@ -112,6 +112,9 @@ mod deadline_rebate;
 mod degradation;
 #[allow(dead_code, unused_imports)]
 mod dex;
+// #1006 — SDEX order-book depth-weighted mid-price adapter.
+#[allow(dead_code, unused_imports)]
+mod sdex_adapter;
 #[allow(dead_code, unused_imports)]
 mod drift;
 #[allow(dead_code, unused_imports)]
@@ -854,6 +857,7 @@ pub use types::{
     PriceBounds,
     PriceCommit,
     PriceData,
+    PriceDataWithConfidence,
     PriceEntry,
     PriceEventPayload,
     PriceHistoryEntry,
@@ -4098,6 +4102,29 @@ impl PriceOracleContract {
         result
     }
 
+    /// Latest price for `asset`, together with source count and confidence score (#1005).
+    ///
+    /// Returns the aggregated price alongside the number of contributing oracle sources
+    /// and their coefficient-of-variation in basis points, so consumers can decide how
+    /// much to trust the price. Applies the same staleness guard as
+    /// [`lastprice`](Self::lastprice): returns `None` when the aggregate is stale.
+    ///
+    /// # Arguments
+    ///
+    /// * `env` - The Soroban execution environment.
+    /// * `asset` - The asset to price. Non-`Stellar` variants always return `None`.
+    ///
+    /// # Returns
+    ///
+    /// `Some(`[`PriceDataWithConfidence`]`)` with price, timestamp, source count, and
+    /// confidence in basis points, or `None` when no fresh aggregate exists.
+    pub fn lastprice_ex(env: Env, asset: Asset) -> Option<PriceDataWithConfidence> {
+        enter_reentrancy_guard(&env);
+        let result = prices::lastprice_ex(&env, asset);
+        exit_reentrancy_guard(&env);
+        result
+    }
+
     /// Latest price for `asset`, failing with a typed error when it is stale (#1004).
     ///
     /// Unlike [`lastprice`](Self::lastprice), which returns `None` for a stale
@@ -6452,6 +6479,74 @@ impl PriceOracleContract {
     /// Returns the DEX price for `asset` against its paired asset, or `None`.
     pub fn get_dex_price(env: Env, asset: Address) -> Option<DexPrice> {
         dex::get_dex_price(&env, asset)
+    }
+
+    // =========================================================================
+    // #1006 — SDEX Order-Book Mid-Price Adapter
+    // =========================================================================
+
+    /// Updates the SDEX adapter manipulation-guard configuration (#1006). Admin-only.
+    ///
+    /// * `max_spread_bps` — reject snapshots whose bid/ask spread exceeds this value
+    ///   in basis points. `0` disables the spread guard.
+    /// * `min_depth` — reject snapshots whose combined order-book depth (bid + ask)
+    ///   is below this value (scaled by `10^decimals`). `0` disables.
+    pub fn set_sdex_config(env: Env, max_spread_bps: u32, min_depth: i128) {
+        with_reentrancy_guard(&env, || {
+            sdex_adapter::set_sdex_config(&env, max_spread_bps, min_depth);
+        });
+    }
+
+    /// Submits a depth-weighted SDEX order-book mid-price snapshot (#1006).
+    ///
+    /// Called by the off-chain SDEX adapter node after computing the depth-weighted mid
+    /// from Horizon `GET /order_book`. The on-chain manipulation guard rejects snapshots
+    /// with excessive spread or insufficient depth.
+    ///
+    /// # Arguments
+    ///
+    /// * `source` — registered oracle source (must authorize).
+    /// * `base` / `quote` — the trading pair.
+    /// * `mid_price` — depth-weighted mid scaled by `10^decimals`.
+    /// * `best_bid` / `best_ask` — best quotes at snapshot time.
+    /// * `bid_depth` / `ask_depth` — order-book depth in the weighted average.
+    /// * `timestamp` — Unix timestamp of the Horizon response.
+    pub fn submit_sdex_price(
+        env: Env,
+        source: Address,
+        base: Address,
+        quote: Address,
+        mid_price: i128,
+        best_bid: i128,
+        best_ask: i128,
+        bid_depth: i128,
+        ask_depth: i128,
+        timestamp: u64,
+    ) {
+        with_reentrancy_guard(&env, || {
+            sdex_adapter::submit_sdex_price(
+                &env,
+                source,
+                base,
+                quote,
+                mid_price,
+                best_bid,
+                best_ask,
+                bid_depth,
+                ask_depth,
+                timestamp,
+            );
+        });
+    }
+
+    /// Returns the latest SDEX order-book snapshot for `base`/`quote` (#1006),
+    /// or `None` if no snapshot has been submitted yet.
+    pub fn get_sdex_snapshot(
+        env: Env,
+        base: Address,
+        quote: Address,
+    ) -> Option<sdex_adapter::SdexSnapshot> {
+        sdex_adapter::get_sdex_snapshot(&env, base, quote)
     }
 
     /// Returns a serialized state dump for off-chain inspection.

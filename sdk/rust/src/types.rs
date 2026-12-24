@@ -29,6 +29,21 @@ pub struct Price {
     pub decimals: u32,
 }
 
+/// Extended price result with quality metadata (#1005).
+#[derive(Debug, Clone)]
+pub struct PriceWithConfidence {
+    /// Asset identifier.
+    pub asset: String,
+    /// Aggregated price scaled by `10^decimals`.
+    pub price: i128,
+    /// Unix timestamp (seconds) of the observation.
+    pub timestamp: u64,
+    /// Number of contributing oracle sources.
+    pub sources: u32,
+    /// Coefficient of variation in basis points. `u32::MAX` = unknown.
+    pub confidence_bps: u32,
+}
+
 /// Admin action proposal
 #[derive(Debug, Clone)]
 pub struct AdminActionProposal {
