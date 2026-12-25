@@ -1127,6 +1127,15 @@ pub enum DataKey {
     SdexMaxSpreadBps,
     /// Minimum combined order-book depth for the SDEX manipulation guard (i128).
     SdexMinDepth,
+
+    // -------------------------------------------------------------------------
+    // #1014: Source liveness tracking — last submission per source per asset
+    // -------------------------------------------------------------------------
+    /// Ledger sequence of the most recent price submission from `source` for
+    /// `asset`.  Written on every successful submission so operators and
+    /// consumers can detect dead sources without scanning all submissions.
+    /// Exposed read-only via [`PriceOracleContract::source_last_seen`].
+    SrcLastSeen(Address, Address),
 }
 
 /// A price submission from a single oracle source for a specific asset.
