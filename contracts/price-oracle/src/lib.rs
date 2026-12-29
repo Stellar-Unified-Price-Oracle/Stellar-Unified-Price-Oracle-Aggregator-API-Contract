@@ -112,8 +112,6 @@ mod degradation;
 mod dex;
 // #1006 — SDEX order-book depth-weighted mid-price adapter.
 #[allow(dead_code, unused_imports)]
-mod sdex_adapter;
-#[allow(dead_code, unused_imports)]
 mod drift;
 #[allow(dead_code, unused_imports)]
 mod emergency_pause;
@@ -121,6 +119,8 @@ mod emergency_pause;
 mod errors;
 #[allow(dead_code, unused_imports)]
 mod event_indexing;
+#[allow(dead_code, unused_imports)]
+mod sdex_adapter;
 #[cfg(feature = "fuzz")]
 #[allow(dead_code, unused_imports)]
 pub mod storage;
@@ -2334,6 +2334,21 @@ impl PriceOracleContract {
         let result = sources::get_source_last_heartbeat(&env, source);
         exit_reentrancy_guard(&env);
         result
+    }
+
+    // --- #1014: Source liveness tracking ---
+
+    /// Return the ledger sequence number of the most recent price submission
+    /// from `source` for `asset`, or `None` if the source has never submitted
+    /// for that asset.
+    ///
+    /// This is a cheap persistent-storage read — O(1), no iteration — intended
+    /// for operators and consumers that need to detect dead sources without
+    /// scanning all submissions.
+    pub fn source_last_seen(env: Env, source: Address, asset: Address) -> Option<u32> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::SrcLastSeen(source, asset))
     }
 
     // --- #65: Source Reputation ---
@@ -6513,15 +6528,7 @@ impl PriceOracleContract {
     ) {
         with_reentrancy_guard(&env, || {
             sdex_adapter::submit_sdex_price(
-                &env,
-                source,
-                base,
-                quote,
-                mid_price,
-                best_bid,
-                best_ask,
-                bid_depth,
-                ask_depth,
+                &env, source, base, quote, mid_price, best_bid, best_ask, bid_depth, ask_depth,
                 timestamp,
             );
         });
@@ -8565,3 +8572,8 @@ mod asset_index_migration_tests;
 #[cfg(test)]
 #[allow(dead_code, unused_imports)]
 mod auth_manifest_tests;
+
+// #1014 — source liveness tracking: last submission per source per asset.
+#[cfg(test)]
+#[allow(dead_code, unused_imports)]
+mod source_liveness_tests;

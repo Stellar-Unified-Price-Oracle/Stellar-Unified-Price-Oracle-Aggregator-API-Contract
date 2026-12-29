@@ -471,6 +471,11 @@ pub fn submit_prices(env: &Env, source: Address, asset_prices: Vec<(Address, i12
             &DataKey::LastSubmissionLedger(source.clone(), asset.clone()),
             &current_ledger,
         );
+        // #1014: source liveness — cheap read for operators/consumers.
+        env.storage().persistent().set(
+            &DataKey::SrcLastSeen(source.clone(), asset.clone()),
+            &current_ledger,
+        );
         // If source was non-compliant, clear the flag on new submission
         let nc_key = DataKey::SourceNonCompliant(source.clone(), asset.clone());
         if env.storage().persistent().has(&nc_key) {
@@ -2856,6 +2861,11 @@ fn _do_reveal(
     // Track last submission for compliance and #186 reactivation.
     env.storage().persistent().set(
         &DataKey::LastSubmissionLedger(source.clone(), asset.clone()),
+        &current_ledger,
+    );
+    // #1014: source liveness — cheap read for operators/consumers.
+    env.storage().persistent().set(
+        &DataKey::SrcLastSeen(source.clone(), asset.clone()),
         &current_ledger,
     );
     crate::sources::record_price_submitted(env, source, current_ledger);
